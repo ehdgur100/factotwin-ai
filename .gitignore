@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 대용량 원본/전처리 데이터 및 모델 바이너리는 재현 스크립트로 생성
+data/raw/
+data/processed/
+models/
+mlruns/
+mlartifacts/
+catboost_info/
+*.db
+*.db-shm
+*.db-wal
+*.pt
+*.pth
+*.onnx
+*.joblib
+*.zip
+
+# 프론트엔드 빌드 산출물 및 의존성
+frontend/node_modules/
+frontend/dist/
+
+# 환경변수
+.env
+.env.local
