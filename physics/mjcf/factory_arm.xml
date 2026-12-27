@@ -1,0 +1,49 @@
+<mujoco model="factotwin_2dof_arm">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="RK4"/>
+
+  <default>
+    <joint armature="0.04" damping="0.8" limited="true"/>
+    <geom contype="0" conaffinity="0" density="900"/>
+    <motor ctrllimited="true" ctrlrange="-1 1"/>
+  </default>
+
+  <worldbody>
+    <!-- 공장 작업대 바닥 -->
+    <geom name="table" type="box" pos="0 0 -0.04" size="1.15 1.15 0.04" rgba="0.90 0.92 0.95 1"/>
+
+    <!-- 고정 베이스 기둥 -->
+    <geom name="base_pedestal" type="cylinder" pos="0 0 0.12" size="0.075 0.12" rgba="0.15 0.20 0.28 1"/>
+
+    <!-- 2자유도 관절 로봇팔 (XY 평면 구동, 링크1=0.45m, 링크2=0.40m) -->
+    <body name="link1" pos="0 0 0.25">
+      <joint name="joint1" type="hinge" axis="0 0 1" range="-2.65 2.65" damping="0.8"/>
+      <geom name="link1_geom" type="capsule" fromto="0 0 0 0.45 0 0" size="0.032" mass="1.8" rgba="0.12 0.25 0.48 1"/>
+      <geom name="elbow_cap" type="cylinder" pos="0.45 0 0" size="0.045 0.035" mass="0.4" rgba="0.25 0.30 0.38 1"/>
+      <site name="elbow_site" pos="0.45 0 0" size="0.025" rgba="0.20 0.50 0.85 1"/>
+      <site name="link1_mid_site" pos="0.225 0 0" size="0.015" rgba="0.20 0.50 0.85 0.4"/>
+
+      <body name="link2" pos="0.45 0 0">
+        <joint name="joint2" type="hinge" axis="0 0 1" range="-2.55 2.55" damping="0.6"/>
+        <geom name="link2_geom" type="capsule" fromto="0 0 0 0.40 0 0" size="0.026" mass="1.2" rgba="0.22 0.42 0.72 1"/>
+        <site name="link2_mid_site" pos="0.20 0 0" size="0.015" rgba="0.10 0.65 0.45 0.4"/>
+        <site name="ee_site" pos="0.40 0 0" size="0.032" rgba="0.02 0.58 0.41 1"/>
+      </body>
+    </body>
+
+    <!-- 장애물(작업자 손/안전 금지 구역) 시각 마커 (위치 런타임 변경 가능) -->
+    <body name="obstacle_body" mocap="true" pos="0.62 0.08 0.25">
+      <geom name="obstacle_geom" type="cylinder" size="0.10 0.14" rgba="0.80 0.16 0.16 0.35"/>
+    </body>
+
+    <!-- 목표 지점 마커 -->
+    <body name="target_body" mocap="true" pos="0.55 0.45 0.25">
+      <site name="target_site" pos="0 0 0" size="0.045" rgba="0.02 0.58 0.41 0.85"/>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <motor name="act_joint1" joint="joint1" gear="28"/>
+    <motor name="act_joint2" joint="joint2" gear="20"/>
+  </actuator>
+</mujoco>

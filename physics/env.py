@@ -1,0 +1,251 @@
+"""MuJoCo 2자유도 제조 로봇팔 Gymnasium 환경.
+
+설비 예지보전(PdM)의 RUL 예측 결과를 `health_index` (0.0~1.0)로 받아
+액추에이터 최대 토크 저하와 관절 마찰(댐핑) 증가로 물리 모델에 직접 반영합니다.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+from gymnasium import spaces
+
+MJCF_PATH = Path(__file__).resolve().parent / "mjcf" / "factory_arm.xml"
+
+LINK1_LEN = 0.45
+LINK2_LEN = 0.40
+BASE_GEAR = np.array([28.0, 20.0], dtype=np.float64)
+BASE_DAMPING = np.array([0.8, 0.6], dtype=np.float64)
+OBS_RADIUS = 0.10
+SAFETY_MARGIN = 0.04
+SAFE_RADIUS = OBS_RADIUS + SAFETY_MARGIN  # 0.14m
+REACH_TOL = 0.055
+
+
+def forward_kinematics_xy(q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """2링크 평면 기구학 (대시보드/보조 검증용)."""
+    q1, q2 = float(q[0]), float(q[1])
+    elbow = np.array([LINK1_LEN * np.cos(q1), LINK1_LEN * np.sin(q1)], dtype=np.float64)
+    ee = elbow + np.array(
+        [LINK2_LEN * np.cos(q1 + q2), LINK2_LEN * np.sin(q1 + q2)], dtype=np.float64
+    )
+    return elbow, ee
+
+
+class FactoryArmEnv(gym.Env):
+    """장애물 회피와 설비 열화(health_index)를 포함한 MuJoCo 로봇팔 도달 제어 환경."""
+
+    metadata = {"render_modes": []}
+
+    def __init__(
+        self,
+        *,
+        max_steps: int = 180,
+        frame_skip: int = 5,
+        obstacle_enabled: bool = True,
+        randomize_health: bool = False,
+        default_health: float = 1.0,
+        scenario_mode: str = "crossing",
+    ) -> None:
+        super().__init__()
+        self.model = mujoco.MjModel.from_xml_path(str(MJCF_PATH))
+        self.data = mujoco.MjData(self.model)
+
+        self.max_steps = max_steps
+        self.frame_skip = frame_skip
+        self.dt = float(self.model.opt.timestep) * frame_skip  # 0.01s (100Hz)
+        self.obstacle_enabled = obstacle_enabled
+        self.randomize_health = randomize_health
+        self.default_health = float(np.clip(default_health, 0.1, 1.0))
+        self.scenario_mode = scenario_mode
+
+        self.ee_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "ee_site")
+        self.elbow_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "elbow_site")
+        self.link1_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link1_mid_site")
+        self.link2_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site")
+        self.target_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "target_body")])
+        self.obs_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obstacle_body")])
+
+        # 관측 공간 (13차원): sin/cos(q1, q2), qd1, qd2, ee_xy, target_dxy, obs_dxy, health_index
+        self.observation_space = spaces.Box(low=-10.0, high=10.0, shape=(13,), dtype=np.float32)
+        self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(2,), dtype=np.float32)
+
+        self.health_index = self.default_health
+        self.tau_max = BASE_GEAR.copy()
+        self.target_xy = np.array([0.55, 0.45], dtype=np.float64)
+        self.obs_xy = np.array([0.68, 0.02], dtype=np.float64)
+        self.step_count = 0
+        self.prev_dist = 0.0
+
+    def _apply_health_physics(self, health: float) -> None:
+        h = float(np.clip(health, 0.1, 1.0))
+        self.health_index = h
+        # RUL이 낮을수록 토크 상한 감소(최소 45%까지), 관절 마찰 댐핑 증가(최대 2.0배)
+        scale = 0.45 + 0.55 * h
+        self.tau_max = BASE_GEAR * scale
+        self.model.actuator_gear[:, 0] = self.tau_max
+        self.model.dof_damping[:] = BASE_DAMPING * (1.0 + (1.0 - h) * 1.0)
+
+    def _get_obs(self) -> np.ndarray:
+        q = self.data.qpos[:2]
+        qd = self.data.qvel[:2]
+        ee = self.data.site_xpos[self.ee_site_id][:2]
+        td = self.target_xy - ee
+        od = (self.obs_xy - ee) if self.obstacle_enabled else np.array([2.0, 2.0], dtype=np.float64)
+        return np.array(
+            [
+                np.sin(q[0]),
+                np.cos(q[0]),
+                np.sin(q[1]),
+                np.cos(q[1]),
+                qd[0],
+                qd[1],
+                ee[0],
+                ee[1],
+                td[0],
+                td[1],
+                od[0],
+                od[1],
+                self.health_index,
+            ],
+            dtype=np.float32,
+        )
+
+    def get_clearance_m(self) -> float:
+        """엔드이펙터, 팔꿈치, 링크 중점 기준 장애물 표면까지의 최소 거리(m, SAFE_RADIUS 기준 여유)."""
+        if not self.obstacle_enabled:
+            return 1.0
+        pts = [
+            self.data.site_xpos[self.ee_site_id][:2],
+            self.data.site_xpos[self.elbow_site_id][:2],
+            self.data.site_xpos[self.link2_mid_id][:2],
+        ]
+        min_center_dist = min(float(np.linalg.norm(p - self.obs_xy)) for p in pts)
+        return min_center_dist - SAFE_RADIUS
+
+    def reset(
+        self,
+        *,
+        seed: int | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        super().reset(seed=seed)
+        opts = options or {}
+
+        health = opts.get("health_index")
+        if health is None:
+            health = float(self.np_random.uniform(0.35, 1.0)) if self.randomize_health else self.default_health
+        self._apply_health_physics(float(health))
+
+        if "obstacle_enabled" in opts:
+            self.obstacle_enabled = bool(opts["obstacle_enabled"])
+
+        # 팔꿈치(r=0.45m)가 항상 통과할 수 있도록 장애물을 외곽(r=0.65~0.71m)에 배치합니다.
+        if "q_init" in opts and "target_xy" in opts:
+            q_init = np.asarray(opts["q_init"], dtype=np.float64)
+            self.target_xy = np.asarray(opts["target_xy"], dtype=np.float64)
+            self.obs_xy = np.asarray(opts.get("obs_xy", [0.68, 0.02]), dtype=np.float64)
+        elif self.scenario_mode == "crossing":
+            q1 = float(self.np_random.uniform(-0.75, -0.45))
+            q2 = float(self.np_random.uniform(-0.15, 0.15))
+            q_init = np.array([q1, q2], dtype=np.float64)
+            _, ee_start = forward_kinematics_xy(q_init)
+            start_angle = float(np.arctan2(ee_start[1], ee_start[0]))
+
+            t_angle = float(self.np_random.uniform(0.45, 0.85))
+            t_radius = float(self.np_random.uniform(0.64, 0.78))
+            self.target_xy = np.array([t_radius * np.cos(t_angle), t_radius * np.sin(t_angle)], dtype=np.float64)
+
+            obs_angle = 0.5 * (start_angle + t_angle) + float(self.np_random.uniform(-0.08, 0.08))
+            obs_r = float(self.np_random.uniform(0.65, 0.71))
+            self.obs_xy = np.array([obs_r * np.cos(obs_angle), obs_r * np.sin(obs_angle)], dtype=np.float64)
+        else:
+            q_init = np.array(
+                [self.np_random.uniform(-1.0, 0.8), self.np_random.uniform(-0.8, 0.8)],
+                dtype=np.float64,
+            )
+            t_angle = float(self.np_random.uniform(-0.9, 1.1))
+            t_radius = float(self.np_random.uniform(0.48, 0.76))
+            self.target_xy = np.array([t_radius * np.cos(t_angle), t_radius * np.sin(t_angle)], dtype=np.float64)
+            self.obs_xy = np.array([0.66, 0.05], dtype=np.float64)
+
+        mujoco.mj_resetData(self.model, self.data)
+        self.data.qpos[:2] = q_init
+        self.data.qvel[:2] = 0.0
+        self.data.mocap_pos[self.target_mocap_id] = [self.target_xy[0], self.target_xy[1], 0.25]
+        if self.obstacle_enabled:
+            self.data.mocap_pos[self.obs_mocap_id] = [self.obs_xy[0], self.obs_xy[1], 0.25]
+        else:
+            self.data.mocap_pos[self.obs_mocap_id] = [3.0, 3.0, 0.25]
+        mujoco.mj_forward(self.model, self.data)
+
+        self.step_count = 0
+        ee = self.data.site_xpos[self.ee_site_id][:2]
+        self.prev_dist = float(np.linalg.norm(self.target_xy - ee))
+        return self._get_obs(), self._build_info(np.zeros(2), 0.0, False)
+
+    def _build_info(self, tau_applied: np.ndarray, energy_j: float, violated: bool) -> dict[str, Any]:
+        ee = self.data.site_xpos[self.ee_site_id][:2].copy()
+        elbow = self.data.site_xpos[self.elbow_site_id][:2].copy()
+        dist = float(np.linalg.norm(self.target_xy - ee))
+        clearance = self.get_clearance_m()
+        return {
+            "q": self.data.qpos[:2].copy(),
+            "qd": self.data.qvel[:2].copy(),
+            "ee_pos": ee,
+            "elbow_pos": elbow,
+            "target_pos": self.target_xy.copy(),
+            "obstacle_pos": self.obs_xy.copy(),
+            "dist_to_target": dist,
+            "min_clearance_m": clearance,
+            "violated": violated,
+            "reached": dist < REACH_TOL,
+            "step_energy_j": energy_j,
+            "tau_applied": tau_applied.copy(),
+            "tau_max": self.tau_max.copy(),
+            "health_index": self.health_index,
+        }
+
+    def step_with_torque(self, torque: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        """정규화 전 실제 관절 토크(Nm)를 직접 인가해 한 제어 스텝(10ms)을 진행합니다."""
+        tau_cmd = np.clip(np.asarray(torque, dtype=np.float64), -self.tau_max, self.tau_max)
+        norm_action = np.clip(tau_cmd / np.maximum(self.tau_max, 1e-6), -1.0, 1.0)
+        return self.step(norm_action)
+
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
+        self.data.ctrl[:2] = act
+        step_energy = 0.0
+        for _ in range(self.frame_skip):
+            mujoco.mj_step(self.model, self.data)
+            tau_inst = act * self.tau_max
+            step_energy += float(np.sum(np.abs(tau_inst * self.data.qvel[:2]))) * float(self.model.opt.timestep)
+
+        self.step_count += 1
+        ee = self.data.site_xpos[self.ee_site_id][:2]
+        dist = float(np.linalg.norm(self.target_xy - ee))
+        progress = self.prev_dist - dist
+        self.prev_dist = dist
+
+        clearance = self.get_clearance_m()
+        violated = bool(self.obstacle_enabled and clearance < 0.0)
+        reached = bool(dist < REACH_TOL)
+
+        # 보상: 목표 접근 진척 + 도달 보너스 - 에너지 - 안전 구역 침범 벌점
+        reward = 4.5 * progress - 0.15 * dist - 0.008 * float(np.sum(act ** 2))
+        if violated:
+            reward -= 2.0 + 8.0 * abs(clearance)
+        elif self.obstacle_enabled and clearance < 0.05:
+            reward -= 0.15 * (0.05 - clearance)
+
+        if reached:
+            reward += 1.5
+
+        terminated = False
+        truncated = self.step_count >= self.max_steps
+        info = self._build_info(act * self.tau_max, step_energy, violated)
+        return self._get_obs(), float(reward), terminated, truncated, info
