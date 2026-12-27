@@ -38,32 +38,52 @@ def build_sequence_windows(
     return np.asarray(xs, dtype=np.float32), np.asarray(ys, dtype=np.float32)
 
 
-class TemporalCNN1DNet(nn.Module):
-    """센서 시계열(B, C, T)을 입력받아 잔여 수명(RUL)을 예측하는 경량 1D-CNN."""
+class _ResidualConvBlock(nn.Module):
+    """팽창 합성곱(dilation) 기반 1D 잔차 블록."""
 
-    def __init__(self, in_channels: int, hidden: int = 48) -> None:
+    def __init__(self, channels: int, dilation: int, dropout: float = 0.10) -> None:
         super().__init__()
-        self.conv = nn.Sequential(
+        self.net = nn.Sequential(
+            nn.Conv1d(channels, channels, kernel_size=3, padding=dilation, dilation=dilation),
+            nn.BatchNorm1d(channels),
+            nn.SiLU(),
+            nn.Dropout(dropout),
+            nn.Conv1d(channels, channels, kernel_size=3, padding=dilation, dilation=dilation),
+            nn.BatchNorm1d(channels),
+        )
+        self.act = nn.SiLU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(x + self.net(x))
+
+
+class TemporalCNN1DNet(nn.Module):
+    """센서 시계열(B, C, T)을 입력받아 잔여 수명(RUL)을 예측하는 다중 스케일 팽창 잔차 1D-CNN."""
+
+    def __init__(self, in_channels: int, hidden: int = 64) -> None:
+        super().__init__()
+        self.stem = nn.Sequential(
             nn.Conv1d(in_channels, hidden, kernel_size=5, padding=2),
             nn.BatchNorm1d(hidden),
             nn.SiLU(),
-            nn.Conv1d(hidden, hidden, kernel_size=3, padding=1),
-            nn.BatchNorm1d(hidden),
-            nn.SiLU(),
-            nn.Conv1d(hidden, hidden // 2, kernel_size=3, padding=1),
-            nn.SiLU(),
-            nn.AdaptiveAvgPool1d(1),
         )
+        self.block1 = _ResidualConvBlock(hidden, dilation=1, dropout=0.10)
+        self.block2 = _ResidualConvBlock(hidden, dilation=2, dropout=0.10)
+        self.avg_pool = nn.AdaptiveAvgPool1d(1)
+        self.max_pool = nn.AdaptiveMaxPool1d(1)
         self.head = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(hidden // 2, 32),
+            nn.Linear(hidden * 2, 48),
             nn.SiLU(),
             nn.Dropout(0.15),
-            nn.Linear(32, 1),
+            nn.Linear(48, 1),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.head(self.conv(x)).squeeze(-1)
+        h = self.block2(self.block1(self.stem(x)))
+        avg_f = self.avg_pool(h).squeeze(-1)
+        max_f = self.max_pool(h).squeeze(-1)
+        feat = torch.cat([avg_f, max_f], dim=1)
+        return self.head(feat).squeeze(-1)
 
 
 class PyTorchRulCNN:
@@ -71,13 +91,15 @@ class PyTorchRulCNN:
         self,
         in_channels: int,
         *,
-        epochs: int = 18,
+        hidden: int = 64,
+        epochs: int = 45,
         batch_size: int = 128,
-        lr: float = 2e-3,
+        lr: float = 1.5e-3,
         seed: int = 42,
         device: str = "cpu",
     ) -> None:
         self.in_channels = in_channels
+        self.hidden = hidden
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
@@ -85,7 +107,7 @@ class PyTorchRulCNN:
         self.device = torch.device(device)
         torch.manual_seed(seed)
         np.random.seed(seed)
-        self.net = TemporalCNN1DNet(in_channels).to(self.device)
+        self.net = TemporalCNN1DNet(in_channels, hidden=hidden).to(self.device)
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
 
@@ -116,9 +138,9 @@ class PyTorchRulCNN:
         xva_t = torch.from_numpy(xva).to(self.device)
         yva_t = y_val.astype(np.float32)
 
-        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=1e-4)
+        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=3e-4)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=self.epochs)
-        loss_fn = nn.SmoothL1Loss(beta=10.0)
+        loss_fn = nn.SmoothL1Loss(beta=8.0, reduction="none")
 
         best_rmse = float("inf")
         best_state = {k: v.detach().cpu().clone() for k, v in self.net.state_dict().items()}
@@ -130,7 +152,10 @@ class PyTorchRulCNN:
                 yb = yb.to(self.device)
                 opt.zero_grad(set_to_none=True)
                 pred = self.net(xb)
-                loss = loss_fn(pred, yb)
+                raw_loss = loss_fn(pred, yb)
+                # PHM08 비대칭 특성 반영: 잔여 수명 과대예측(지연 경보)에 1.15배 가중치
+                asym_weight = torch.where(pred > yb, 1.15, 1.0)
+                loss = torch.mean(raw_loss * asym_weight)
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.net.parameters(), 2.0)
                 opt.step()
@@ -138,7 +163,7 @@ class PyTorchRulCNN:
 
             self.net.eval()
             with torch.no_grad():
-                val_pred = self.net(xva_t).cpu().numpy()
+                val_pred = np.clip(self.net(xva_t).cpu().numpy(), 0.0, 125.0)
             val_rmse = float(np.sqrt(np.mean((val_pred - yva_t) ** 2)))
             if val_rmse < best_rmse:
                 best_rmse = val_rmse
@@ -155,26 +180,36 @@ class PyTorchRulCNN:
         return np.clip(out, 0.0, 125.0).astype(np.float32)
 
 
-class TabularFailureNet(nn.Module):
-    """AI4I 2020 물리 피처 기반 고장 확률 분류용 잔차 MLP."""
-
-    def __init__(self, in_features: int, hidden: int = 64) -> None:
+class _TabularResBlock(nn.Module):
+    def __init__(self, hidden: int, dropout: float = 0.15) -> None:
         super().__init__()
-        self.inp = nn.Sequential(nn.Linear(in_features, hidden), nn.LayerNorm(hidden), nn.SiLU())
         self.block = nn.Sequential(
             nn.Linear(hidden, hidden),
             nn.LayerNorm(hidden),
             nn.SiLU(),
-            nn.Dropout(0.15),
+            nn.Dropout(dropout),
             nn.Linear(hidden, hidden),
             nn.LayerNorm(hidden),
         )
         self.act = nn.SiLU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(x + self.block(x))
+
+
+class TabularFailureNet(nn.Module):
+    """AI4I 2020 물리 피처 기반 고장 확률 분류용 2블록 잔차 MLP."""
+
+    def __init__(self, in_features: int, hidden: int = 96) -> None:
+        super().__init__()
+        self.inp = nn.Sequential(nn.Linear(in_features, hidden), nn.LayerNorm(hidden), nn.SiLU())
+        self.block1 = _TabularResBlock(hidden, dropout=0.15)
+        self.block2 = _TabularResBlock(hidden, dropout=0.15)
         self.out = nn.Linear(hidden, 1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = self.inp(x)
-        h = self.act(h + self.block(h))
+        h = self.block2(self.block1(h))
         return self.out(h).squeeze(-1)
 
 
@@ -183,20 +218,24 @@ class PyTorchFailureMLP:
         self,
         in_features: int,
         *,
-        epochs: int = 24,
+        hidden: int = 96,
+        epochs: int = 45,
         batch_size: int = 128,
-        lr: float = 2e-3,
+        lr: float = 1.5e-3,
+        max_pos_weight: float = 10.0,
         seed: int = 42,
         device: str = "cpu",
     ) -> None:
         self.in_features = in_features
+        self.hidden = hidden
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
+        self.max_pos_weight = max_pos_weight
         self.device = torch.device(device)
         torch.manual_seed(seed)
         np.random.seed(seed)
-        self.net = TabularFailureNet(in_features).to(self.device)
+        self.net = TabularFailureNet(in_features, hidden=hidden).to(self.device)
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
 
@@ -217,7 +256,9 @@ class PyTorchFailureMLP:
 
         pos = max(1.0, float(np.sum(y_train == 1)))
         neg = max(1.0, float(np.sum(y_train == 0)))
-        pos_weight = torch.tensor([min(20.0, neg / pos)], dtype=torch.float32, device=self.device)
+        pos_weight = torch.tensor(
+            [min(self.max_pos_weight, neg / pos)], dtype=torch.float32, device=self.device
+        )
 
         loader = DataLoader(
             TensorDataset(torch.from_numpy(xtr), torch.from_numpy(y_train.astype(np.float32))),
@@ -225,7 +266,8 @@ class PyTorchFailureMLP:
             shuffle=True,
         )
         xva_t = torch.from_numpy(xva).to(self.device)
-        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=1e-4)
+        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=3e-4)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=self.epochs)
         loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
         best_ap = -1.0
@@ -239,6 +281,7 @@ class PyTorchFailureMLP:
                 loss = loss_fn(self.net(xb), yb)
                 loss.backward()
                 opt.step()
+            sched.step()
             self.net.eval()
             with torch.no_grad():
                 probs = torch.sigmoid(self.net(xva_t)).cpu().numpy()

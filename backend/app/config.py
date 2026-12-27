@@ -12,6 +12,6 @@ SAMPLE_ENGINES_PATH = Path(__file__).resolve().parent / "data" / "sample_engines
 
 RUL_CLIP = 125.0
 CMAPSS_ONNX_NAME = "cmapss_fd001_rul__catboost.onnx"
-AI4I_ONNX_NAME = "ai4i2020_failure__xgboost.onnx"
+AI4I_ONNX_NAME = "ai4i2020_failure__catboost.onnx"
 PPO_MODEL_NAME = "ppo_factory_arm.zip"
 SAC_MODEL_NAME = "sac_factory_arm.zip"

@@ -141,12 +141,13 @@ def main() -> None:
 
     # 3) PyTorch 1D-CNN RUL 시계열 모델 ONNX 변환
     ckpt = torch.load(ROOT_DIR / cm_info["pytorch_artifact"], map_location="cpu", weights_only=False)
-    net = TemporalCNN1DNet(int(ckpt["in_channels"]))
+    net = TemporalCNN1DNet(int(ckpt["in_channels"]), hidden=int(ckpt.get("hidden", 64)))
     net.load_state_dict(ckpt["state_dict"])
     net.eval()
 
     te_full = pd.read_parquet(CMAPSS_DIR / "test_full.parquet")
-    X_seq, _ = build_sequence_windows(te_full, ckpt["active_sensors"], seq_len=int(ckpt["seq_len"]), last_only=True)
+    seq_cols = ckpt.get("seq_cols", ckpt["active_sensors"])
+    X_seq, _ = build_sequence_windows(te_full, seq_cols, seq_len=int(ckpt["seq_len"]), last_only=True)
     X_seq_norm = ((X_seq - ckpt["mean"]) / ckpt["std"]).astype(np.float32)
 
     cnn_onnx = MODELS_DIR / "cmapss_fd001_rul__pytorch_1d_cnn.onnx"

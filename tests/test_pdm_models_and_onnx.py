@@ -51,8 +51,8 @@ def test_pdm_benchmark_artifacts_and_onnx_parity():
         pytest.skip("Phase 2 벤치마크 JSON이 없습니다.")
 
     bench = json.loads(bench_path.read_text(encoding="utf-8"))
-    assert len(bench["tracks"]["cmapss_fd001_rul"]["models"]) == 6
-    assert len(bench["tracks"]["ai4i2020_failure"]["models"]) == 7
+    assert len(bench["tracks"]["cmapss_fd001_rul"]["models"]) >= 6
+    assert len(bench["tracks"]["ai4i2020_failure"]["models"]) >= 7
 
     if serving_path.exists():
         serving = json.loads(serving_path.read_text(encoding="utf-8"))

@@ -14,7 +14,27 @@ from typing import Any
 
 import numpy as np
 
-from app.config import AI4I_ONNX_NAME, CMAPSS_ONNX_NAME, MODELS_DIR, RUL_CLIP, SAMPLE_ENGINES_PATH
+from app.config import (
+    AI4I_ONNX_NAME,
+    ARTIFACTS_DIR,
+    CMAPSS_ONNX_NAME,
+    MODELS_DIR,
+    RUL_CLIP,
+    SAMPLE_ENGINES_PATH,
+)
+
+
+def _resolve_onnx_name(track_key: str, default_name: str) -> str:
+    serving_meta = ARTIFACTS_DIR / "phase2_serving_benchmark.json"
+    if serving_meta.is_file():
+        try:
+            data = json.loads(serving_meta.read_text(encoding="utf-8"))
+            onnx_file = data.get(track_key, {}).get("onnx_file")
+            if onnx_file:
+                return Path(onnx_file).name
+        except Exception:
+            pass
+    return default_name
 
 
 def _create_ort_session(path: Path):
@@ -46,8 +66,10 @@ class PdmService:
 
     def __init__(self, models_dir: Path | None = None) -> None:
         mdir = models_dir or MODELS_DIR
-        self.cmapss_path = mdir / CMAPSS_ONNX_NAME
-        self.ai4i_path = mdir / AI4I_ONNX_NAME
+        self.cmapss_onnx_name = _resolve_onnx_name("cmapss_fd001_rul", CMAPSS_ONNX_NAME)
+        self.ai4i_onnx_name = _resolve_onnx_name("ai4i2020_failure", AI4I_ONNX_NAME)
+        self.cmapss_path = mdir / self.cmapss_onnx_name
+        self.ai4i_path = mdir / self.ai4i_onnx_name
         self.cmapss_sess = _create_ort_session(self.cmapss_path)
         self.ai4i_sess = _create_ort_session(self.ai4i_path)
 
@@ -100,7 +122,7 @@ class PdmService:
             inp_name = self.cmapss_sess.get_inputs()[0].name
             out = self.cmapss_sess.run(None, {inp_name: x})[0]
             pred_rul = float(np.clip(np.asarray(out, dtype=np.float32).reshape(-1)[0], 0.0, RUL_CLIP))
-            runtime = f"ONNX Runtime ({CMAPSS_ONNX_NAME})"
+            runtime = f"ONNX Runtime ({self.cmapss_onnx_name})"
         else:
             pred_rul = float(np.clip(engine["cached_pred_rul"] * (1.0 - 0.35 * degradation_shift), 0.0, RUL_CLIP))
             runtime = "Cached Baseline Fallback"
@@ -161,7 +183,7 @@ class PdmService:
             inp_name = self.ai4i_sess.get_inputs()[0].name
             outputs = self.ai4i_sess.run(None, {inp_name: row})
             prob = float(np.clip(_extract_positive_prob(outputs), 0.0, 1.0))
-            runtime = f"ONNX Runtime ({AI4I_ONNX_NAME})"
+            runtime = f"ONNX Runtime ({self.ai4i_onnx_name})"
         else:
             score = 0.05
             if temp_diff < 8.6 and rotational_speed_rpm < 1380:
