@@ -13,13 +13,20 @@
     "degraded_health": 0.45
   },
   "training": {
-    "ppo_timesteps": 80000,
-    "sac_timesteps": 25000,
-    "ppo_train_sec": 83.81,
-    "sac_train_sec": 192.02
+    "ppo_timesteps": 400000,
+    "sac_timesteps": 120000,
+    "ppo_n_envs": 4,
+    "policy_net_arch": [
+      256,
+      256
+    ],
+    "ppo_train_sec": 360.28,
+    "sac_train_sec": 763.6,
+    "ppo_best_source": "eval_callback_best",
+    "sac_best_source": "eval_callback_best"
   },
   "selection_rule": "안전 위반율 5% 이하 후보 중 도달 성공률 최대",
-  "selected_controller": "ppo_cbf",
+  "selected_controller": "sac_cbf",
   "controllers": [
     {
       "controller": "pd_ik_raw",
@@ -35,8 +42,8 @@
       "min_clearance_m": -0.1192,
       "mean_energy_j": 9.561,
       "cbf_intervention_rate": 0.0,
-      "control_latency_p50_ms": 0.0161,
-      "control_latency_p99_ms": 0.0434
+      "control_latency_p50_ms": 0.0175,
+      "control_latency_p99_ms": 0.0451
     },
     {
       "controller": "pd_ik_cbf",
@@ -52,77 +59,77 @@
       "min_clearance_m": 0.0004,
       "mean_energy_j": 0.449,
       "cbf_intervention_rate": 1.0,
-      "control_latency_p50_ms": 0.5069,
-      "control_latency_p99_ms": 0.7788
+      "control_latency_p50_ms": 0.4976,
+      "control_latency_p99_ms": 0.745
     },
     {
       "controller": "ppo_raw",
       "label": "PPO (안전 필터 없음)",
       "use_cbf": false,
       "episodes": 30,
-      "success_rate": 0.6667,
-      "normal_success_rate": 0.6,
-      "degraded_success_rate": 0.7333,
-      "mean_final_dist_m": 0.056,
-      "safety_violation_rate": 0.6,
-      "total_violation_steps": 38,
-      "min_clearance_m": -0.0352,
-      "mean_energy_j": 70.395,
+      "success_rate": 1.0,
+      "normal_success_rate": 1.0,
+      "degraded_success_rate": 1.0,
+      "mean_final_dist_m": 0.0446,
+      "safety_violation_rate": 0.4333,
+      "total_violation_steps": 72,
+      "min_clearance_m": -0.0883,
+      "mean_energy_j": 31.94,
       "cbf_intervention_rate": 0.0,
-      "control_latency_p50_ms": 0.2136,
-      "control_latency_p99_ms": 0.4011
+      "control_latency_p50_ms": 0.2284,
+      "control_latency_p99_ms": 0.3992
     },
     {
       "controller": "ppo_cbf",
       "label": "PPO + HOCBF 필터",
       "use_cbf": true,
       "episodes": 30,
-      "success_rate": 0.7333,
-      "normal_success_rate": 0.6667,
-      "degraded_success_rate": 0.8,
-      "mean_final_dist_m": 0.0555,
+      "success_rate": 0.0,
+      "normal_success_rate": 0.0,
+      "degraded_success_rate": 0.0,
+      "mean_final_dist_m": 0.2992,
       "safety_violation_rate": 0.0,
       "total_violation_steps": 0,
-      "min_clearance_m": 0.0459,
-      "mean_energy_j": 13.267,
-      "cbf_intervention_rate": 0.8343,
-      "control_latency_p50_ms": 1.0943,
-      "control_latency_p99_ms": 1.5675
+      "min_clearance_m": 0.0721,
+      "mean_energy_j": 16.164,
+      "cbf_intervention_rate": 1.0,
+      "control_latency_p50_ms": 1.1942,
+      "control_latency_p99_ms": 1.4834
     },
     {
       "controller": "sac_raw",
       "label": "SAC (안전 필터 없음)",
       "use_cbf": false,
       "episodes": 30,
-      "success_rate": 0.4333,
-      "normal_success_rate": 0.2667,
-      "degraded_success_rate": 0.6,
-      "mean_final_dist_m": 0.4081,
-      "safety_violation_rate": 0.5667,
-      "total_violation_steps": 189,
-      "min_clearance_m": -0.1316,
-      "mean_energy_j": 93.443,
+      "success_rate": 1.0,
+      "normal_success_rate": 1.0,
+      "degraded_success_rate": 1.0,
+      "mean_final_dist_m": 0.0166,
+      "safety_violation_rate": 0.5,
+      "total_violation_steps": 49,
+      "min_clearance_m": -0.0294,
+      "mean_energy_j": 43.21,
       "cbf_intervention_rate": 0.0,
-      "control_latency_p50_ms": 0.2911,
-      "control_latency_p99_ms": 0.5482
+      "control_latency_p50_ms": 0.3001,
+      "control_latency_p99_ms": 0.5197
     },
     {
       "controller": "sac_cbf",
       "label": "SAC + HOCBF 필터",
       "use_cbf": true,
       "episodes": 30,
-      "success_rate": 0.2,
-      "normal_success_rate": 0.0,
-      "degraded_success_rate": 0.4,
-      "mean_final_dist_m": 0.1683,
+      "success_rate": 1.0,
+      "normal_success_rate": 1.0,
+      "degraded_success_rate": 1.0,
+      "mean_final_dist_m": 0.0166,
       "safety_violation_rate": 0.0,
       "total_violation_steps": 0,
-      "min_clearance_m": 0.0482,
-      "mean_energy_j": 13.72,
-      "cbf_intervention_rate": 0.7385,
-      "control_latency_p50_ms": 1.2145,
-      "control_latency_p99_ms": 2.396
+      "min_clearance_m": 0.0452,
+      "mean_energy_j": 13.281,
+      "cbf_intervention_rate": 0.8006,
+      "control_latency_p50_ms": 1.2472,
+      "control_latency_p99_ms": 1.8163
     }
   ],
-  "total_time_sec": 298.38
+  "total_time_sec": 1151.09
 }

@@ -54,7 +54,7 @@ ControllerName = Literal[
 
 
 class TwinSimulateIn(BaseModel):
-    controller: ControllerName = "ppo_cbf"
+    controller: ControllerName = "sac_cbf"
     seed: int = Field(default=1003, ge=0, le=100_000)
     health_index: float = Field(default=1.0, ge=0.2, le=1.0)
     obstacle_enabled: bool = True

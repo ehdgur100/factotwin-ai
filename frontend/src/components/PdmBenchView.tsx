@@ -34,7 +34,7 @@ export function PdmBenchView({ data }: PdmBenchViewProps) {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Track 1: NASA C-MAPSS FD001 RUL 회귀 (6종 모델 비교)</h2>
+            <h2 className="panel-title">Track 1: NASA C-MAPSS FD001 RUL 회귀 (7종 모델 비교)</h2>
             <p className="panel-sub">
               선정 기준: VAL RMSE 최소 · 테스트 {cm.test_last_engines}대 마지막 관측 시점 · 피처 {cm.feature_count}개
             </p>
@@ -88,7 +88,7 @@ export function PdmBenchView({ data }: PdmBenchViewProps) {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Track 2: UCI AI4I 2020 고장 분류 (7종 모델 비교)</h2>
+            <h2 className="panel-title">Track 2: UCI AI4I 2020 고장 분류 (8종 모델 비교)</h2>
             <p className="panel-sub">
               선정 기준: VAL PR-AUC 최대 · 테스트 {ai.test_rows}건 (고장 {ai.test_failure_count}건) · 비용 FN=100, FP=5
             </p>
@@ -182,7 +182,7 @@ export function PdmBenchView({ data }: PdmBenchViewProps) {
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">C-MAPSS SHAP 상위 8개 피처</h2>
-                <p className="panel-sub">catboost · 초기 5사이클 대비 변화량(*_delta_init) 비중이 높습니다.</p>
+                <p className="panel-sub">{cmExp.model_name} · 초기 5사이클 대비 변화량(*_delta_init) 비중이 높습니다.</p>
               </div>
               <span className={psiClass(cmExp.drift_audit.prediction_score_psi.status)}>
                 점수 PSI {cmExp.drift_audit.prediction_score_psi.psi.toFixed(3)} ({cmExp.drift_audit.prediction_score_psi.status})
@@ -207,7 +207,7 @@ export function PdmBenchView({ data }: PdmBenchViewProps) {
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">AI4I 2020 SHAP 상위 8개 피처</h2>
-                <p className="panel-sub">xgboost · 물리 유도 피처 3종이 상위 5위 안에 포함됐습니다.</p>
+                <p className="panel-sub">{aiExp.model_name} · 물리 유도 피처 3종이 상위 5위 안에 포함됐습니다.</p>
               </div>
               <span className={psiClass(aiExp.drift_audit.prediction_score_psi.status)}>
                 점수 PSI {aiExp.drift_audit.prediction_score_psi.psi.toFixed(4)} ({aiExp.drift_audit.prediction_score_psi.status})

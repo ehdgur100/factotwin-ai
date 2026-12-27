@@ -5,44 +5,44 @@
     "shap_sample_rows": 100,
     "global_top_10_shap": [
       {
-        "feature": "s13_delta_init",
-        "mean_abs_shap": 4.67593
-      },
-      {
         "feature": "s11_delta_init",
-        "mean_abs_shap": 4.31529
+        "mean_abs_shap": 4.52257
       },
       {
-        "feature": "s14_delta_init",
-        "mean_abs_shap": 4.24091
+        "feature": "s13_delta_init",
+        "mean_abs_shap": 3.93998
       },
       {
         "feature": "s4_delta_init",
-        "mean_abs_shap": 4.21449
+        "mean_abs_shap": 3.71625
       },
       {
         "feature": "s20_delta_init",
-        "mean_abs_shap": 3.70635
+        "mean_abs_shap": 3.56294
       },
       {
-        "feature": "s9_delta_init",
-        "mean_abs_shap": 3.47278
+        "feature": "s14_delta_init",
+        "mean_abs_shap": 3.37189
       },
       {
         "feature": "cycle",
-        "mean_abs_shap": 3.40781
+        "mean_abs_shap": 3.35571
+      },
+      {
+        "feature": "s9_delta_init",
+        "mean_abs_shap": 2.78365
       },
       {
         "feature": "s15_delta_init",
-        "mean_abs_shap": 2.8903
+        "mean_abs_shap": 2.64238
       },
       {
         "feature": "s8_delta_init",
-        "mean_abs_shap": 2.33531
+        "mean_abs_shap": 2.42448
       },
       {
-        "feature": "s21_delta_init",
-        "mean_abs_shap": 1.84574
+        "feature": "s12_delta_init",
+        "mean_abs_shap": 1.69979
       }
     ],
     "drift_audit": {
@@ -102,55 +102,55 @@
         }
       ],
       "prediction_score_psi": {
-        "psi": 0.47564,
+        "psi": 0.51908,
         "status": "드리프트 경보"
       }
     }
   },
   "ai4i2020_failure": {
     "track": "ai4i2020_failure",
-    "model_name": "xgboost",
+    "model_name": "catboost",
     "shap_sample_rows": 500,
     "global_top_10_shap": [
       {
-        "feature": "rotational_speed_rpm",
-        "mean_abs_shap": 1.71608
-      },
-      {
-        "feature": "mech_power_w",
-        "mean_abs_shap": 1.70198
-      },
-      {
-        "feature": "power_to_wear_ratio",
-        "mean_abs_shap": 1.28926
-      },
-      {
         "feature": "tool_wear_min",
-        "mean_abs_shap": 1.15323
+        "mean_abs_shap": 0.37084
       },
       {
-        "feature": "wear_torque_product",
-        "mean_abs_shap": 1.07629
+        "feature": "rotational_speed_rpm",
+        "mean_abs_shap": 0.3403
       },
       {
         "feature": "temp_diff_k",
-        "mean_abs_shap": 1.02378
+        "mean_abs_shap": 0.23278
+      },
+      {
+        "feature": "mech_power_w",
+        "mean_abs_shap": 0.20543
+      },
+      {
+        "feature": "wear_torque_product",
+        "mean_abs_shap": 0.16187
+      },
+      {
+        "feature": "power_to_wear_ratio",
+        "mean_abs_shap": 0.15465
       },
       {
         "feature": "torque_nm",
-        "mean_abs_shap": 0.95797
+        "mean_abs_shap": 0.14442
       },
       {
         "feature": "process_temp_k",
-        "mean_abs_shap": 0.63695
+        "mean_abs_shap": 0.10049
       },
       {
         "feature": "air_temp_k",
-        "mean_abs_shap": 0.47763
+        "mean_abs_shap": 0.09395
       },
       {
         "feature": "type_M",
-        "mean_abs_shap": 0.09125
+        "mean_abs_shap": 0.06402
       }
     ],
     "drift_audit": {
@@ -210,7 +210,7 @@
         }
       ],
       "prediction_score_psi": {
-        "psi": 0.00892,
+        "psi": 0.00795,
         "status": "안정"
       }
     }

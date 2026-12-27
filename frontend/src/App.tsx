@@ -24,7 +24,7 @@ const VIEW_META: Record<ViewTab, { title: string; desc: string }> = {
   },
   'pdm-bench': {
     title: '예지보전 벤치마크',
-    desc: 'C-MAPSS 6종 회귀 모델, AI4I 7종 분류 모델, ONNX 지연시간, SHAP 기여도 및 PSI 드리프트 점검 결과입니다.',
+    desc: 'C-MAPSS 7종 회귀 모델, AI4I 8종 분류 모델, ONNX 지연시간, SHAP 기여도 및 PSI 드리프트 점검 결과입니다.',
   },
   'control-bench': {
     title: '피지컬 AI 제어 벤치마크',
@@ -34,7 +34,7 @@ const VIEW_META: Record<ViewTab, { title: string; desc: string }> = {
 
 export function App() {
   const [tab, setTab] = useState<ViewTab>('twin')
-  const [controller, setController] = useState<ControllerName>('ppo_cbf')
+  const [controller, setController] = useState<ControllerName>('sac_cbf')
   const [seed, setSeed] = useState(1003)
   const [healthIndex, setHealthIndex] = useState(1.0)
   const [obstacleEnabled, setObstacleEnabled] = useState(true)
@@ -71,7 +71,7 @@ export function App() {
     void api.getBenchmarks().then(setBenchmarks).catch(() => {})
     void api
       .simulateTwin({
-        controller: 'ppo_cbf',
+        controller: 'sac_cbf',
         seed: 1003,
         health_index: 1.0,
         obstacle_enabled: true,

@@ -3,57 +3,57 @@
     "track": "cmapss_fd001_rul",
     "model_name": "catboost",
     "onnx_file": "models/cmapss_fd001_rul__catboost.onnx",
-    "onnx_size_kb": 2000.17,
-    "max_abs_diff_vs_native": 5e-05,
+    "onnx_size_kb": 6643.2,
+    "max_abs_diff_vs_native": 0.000151,
     "parity_passed": true,
     "single_row_native": {
-      "p50_ms": 0.3495,
-      "p95_ms": 0.5686,
-      "p99_ms": 0.6008
+      "p50_ms": 0.3418,
+      "p95_ms": 0.3971,
+      "p99_ms": 0.4212
     },
     "single_row_onnx": {
-      "p50_ms": 0.0529,
-      "p95_ms": 0.0758,
-      "p99_ms": 0.0952
+      "p50_ms": 0.1479,
+      "p95_ms": 0.2006,
+      "p99_ms": 0.2253
     },
-    "single_p99_speedup": 6.31
+    "single_p99_speedup": 1.87
   },
   "ai4i2020_failure": {
     "track": "ai4i2020_failure",
-    "model_name": "xgboost",
-    "onnx_file": "models/ai4i2020_failure__xgboost.onnx",
-    "onnx_size_kb": 426.27,
-    "max_abs_diff_vs_native": 1e-07,
+    "model_name": "catboost",
+    "onnx_file": "models/ai4i2020_failure__catboost.onnx",
+    "onnx_size_kb": 812.53,
+    "max_abs_diff_vs_native": 3e-07,
     "parity_passed": true,
     "single_row_native": {
-      "p50_ms": 0.0987,
-      "p95_ms": 0.1453,
-      "p99_ms": 0.1571
+      "p50_ms": 0.1788,
+      "p95_ms": 0.2378,
+      "p99_ms": 0.3199
     },
     "single_row_onnx": {
-      "p50_ms": 0.0221,
-      "p95_ms": 0.0297,
-      "p99_ms": 0.0516
+      "p50_ms": 0.0184,
+      "p95_ms": 0.0252,
+      "p99_ms": 0.0396
     },
-    "single_p99_speedup": 3.04
+    "single_p99_speedup": 8.08
   },
   "cmapss_pytorch_1d_cnn": {
     "track": "cmapss_pytorch_1d_cnn",
     "model_name": "pytorch_1d_cnn_rul",
     "onnx_file": "models/cmapss_fd001_rul__pytorch_1d_cnn.onnx",
-    "onnx_size_kb": 60.69,
-    "max_abs_diff_vs_native": 3.8e-05,
+    "onnx_size_kb": 260.39,
+    "max_abs_diff_vs_native": 2.3e-05,
     "parity_passed": true,
     "single_row_native": {
-      "p50_ms": 0.2316,
-      "p95_ms": 0.3266,
-      "p99_ms": 0.3921
+      "p50_ms": 0.5985,
+      "p95_ms": 0.9121,
+      "p99_ms": 1.1438
     },
     "single_row_onnx": {
-      "p50_ms": 0.0291,
-      "p95_ms": 0.0476,
-      "p99_ms": 0.0609
+      "p50_ms": 0.0665,
+      "p95_ms": 0.0933,
+      "p99_ms": 0.1332
     },
-    "single_p99_speedup": 6.44
+    "single_p99_speedup": 8.59
   }
 }

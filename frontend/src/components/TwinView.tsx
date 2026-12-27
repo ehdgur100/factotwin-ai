@@ -445,16 +445,16 @@ export function TwinView({
                 비교: PD Raw 실행
               </button>
               <button
-                id="btn-quick-ppo-cbf"
+                id="btn-quick-sac-cbf"
                 type="button"
                 className="btn btn-sm"
                 disabled={loading}
                 onClick={() => {
-                  onChangeController('ppo_cbf')
-                  onRunSimulation({ controller: 'ppo_cbf' })
+                  onChangeController('sac_cbf')
+                  onRunSimulation({ controller: 'sac_cbf' })
                 }}
               >
-                비교: PPO + HOCBF 실행
+                비교: SAC + HOCBF 실행
               </button>
             </div>
 

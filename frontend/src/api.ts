@@ -58,10 +58,10 @@ export const api = {
 }
 
 export const CONTROLLER_OPTIONS: Array<{ value: ControllerName; label: string }> = [
-  { value: 'ppo_cbf', label: 'PPO + HOCBF 안전 필터 (선정)' },
-  { value: 'ppo_raw', label: 'PPO (안전 필터 없음)' },
-  { value: 'sac_cbf', label: 'SAC + HOCBF 안전 필터' },
+  { value: 'sac_cbf', label: 'SAC + HOCBF 안전 필터 (선정)' },
   { value: 'sac_raw', label: 'SAC (안전 필터 없음)' },
+  { value: 'ppo_cbf', label: 'PPO + HOCBF 안전 필터' },
+  { value: 'ppo_raw', label: 'PPO (안전 필터 없음)' },
   { value: 'pd_ik_cbf', label: '작업공간 PD + HOCBF 안전 필터' },
   { value: 'pd_ik_raw', label: '작업공간 PD (안전 필터 없음)' },
 ]
