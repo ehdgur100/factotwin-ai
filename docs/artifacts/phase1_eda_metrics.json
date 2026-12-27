@@ -1,0 +1,319 @@
+{
+  "cmapss": {
+    "subsets": {
+      "FD001": {
+        "train_rows": 20631,
+        "train_engines": 100,
+        "test_rows": 13096,
+        "test_engines": 100,
+        "train_life_min": 128,
+        "train_life_median": 199.0,
+        "train_life_max": 362,
+        "test_obs_cycle_min": 31,
+        "test_obs_cycle_max": 303,
+        "test_rul_min": 7,
+        "test_rul_median": 86.0,
+        "test_rul_max": 145
+      },
+      "FD002": {
+        "train_rows": 53759,
+        "train_engines": 260,
+        "test_rows": 33991,
+        "test_engines": 259,
+        "train_life_min": 128,
+        "train_life_median": 199.0,
+        "train_life_max": 378,
+        "test_obs_cycle_min": 21,
+        "test_obs_cycle_max": 367,
+        "test_rul_min": 6,
+        "test_rul_median": 80.0,
+        "test_rul_max": 194
+      },
+      "FD003": {
+        "train_rows": 24720,
+        "train_engines": 100,
+        "test_rows": 16596,
+        "test_engines": 100,
+        "train_life_min": 145,
+        "train_life_median": 220.5,
+        "train_life_max": 525,
+        "test_obs_cycle_min": 38,
+        "test_obs_cycle_max": 475,
+        "test_rul_min": 6,
+        "test_rul_median": 77.5,
+        "test_rul_max": 145
+      },
+      "FD004": {
+        "train_rows": 61249,
+        "train_engines": 249,
+        "test_rows": 41214,
+        "test_engines": 248,
+        "train_life_min": 128,
+        "train_life_median": 234.0,
+        "train_life_max": 543,
+        "test_obs_cycle_min": 19,
+        "test_obs_cycle_max": 486,
+        "test_rul_min": 6,
+        "test_rul_median": 88.0,
+        "test_rul_max": 195
+      }
+    },
+    "fd001_audit": {
+      "constant_sensors": [
+        "s1",
+        "s5",
+        "s10",
+        "s16",
+        "s18",
+        "s19"
+      ],
+      "near_constant_sensors": [
+        "s6"
+      ],
+      "active_sensor_count": 15,
+      "top_correlated_sensors": [
+        {
+          "sensor": "s11",
+          "std": 0.267087,
+          "nunique": 159,
+          "spearman_corr_rul125": -0.7199
+        },
+        {
+          "sensor": "s4",
+          "std": 9.000605,
+          "nunique": 4051,
+          "spearman_corr_rul125": -0.7045
+        },
+        {
+          "sensor": "s12",
+          "std": 0.737553,
+          "nunique": 427,
+          "spearman_corr_rul125": 0.6954
+        },
+        {
+          "sensor": "s7",
+          "std": 0.885092,
+          "nunique": 513,
+          "spearman_corr_rul125": 0.6824
+        },
+        {
+          "sensor": "s15",
+          "std": 0.037505,
+          "nunique": 1918,
+          "spearman_corr_rul125": -0.6698
+        },
+        {
+          "sensor": "s21",
+          "std": 0.108251,
+          "nunique": 4745,
+          "spearman_corr_rul125": 0.6598
+        },
+        {
+          "sensor": "s20",
+          "std": 0.180746,
+          "nunique": 120,
+          "spearman_corr_rul125": 0.6576
+        },
+        {
+          "sensor": "s17",
+          "std": 1.548763,
+          "nunique": 13,
+          "spearman_corr_rul125": -0.6353
+        },
+        {
+          "sensor": "s2",
+          "std": 0.500053,
+          "nunique": 310,
+          "spearman_corr_rul125": -0.6311
+        },
+        {
+          "sensor": "s3",
+          "std": 6.13115,
+          "nunique": 3012,
+          "spearman_corr_rul125": -0.6087
+        }
+      ],
+      "all_sensors": [
+        {
+          "sensor": "s11",
+          "std": 0.267087,
+          "nunique": 159,
+          "spearman_corr_rul125": -0.7199
+        },
+        {
+          "sensor": "s4",
+          "std": 9.000605,
+          "nunique": 4051,
+          "spearman_corr_rul125": -0.7045
+        },
+        {
+          "sensor": "s12",
+          "std": 0.737553,
+          "nunique": 427,
+          "spearman_corr_rul125": 0.6954
+        },
+        {
+          "sensor": "s7",
+          "std": 0.885092,
+          "nunique": 513,
+          "spearman_corr_rul125": 0.6824
+        },
+        {
+          "sensor": "s15",
+          "std": 0.037505,
+          "nunique": 1918,
+          "spearman_corr_rul125": -0.6698
+        },
+        {
+          "sensor": "s21",
+          "std": 0.108251,
+          "nunique": 4745,
+          "spearman_corr_rul125": 0.6598
+        },
+        {
+          "sensor": "s20",
+          "std": 0.180746,
+          "nunique": 120,
+          "spearman_corr_rul125": 0.6576
+        },
+        {
+          "sensor": "s17",
+          "std": 1.548763,
+          "nunique": 13,
+          "spearman_corr_rul125": -0.6353
+        },
+        {
+          "sensor": "s2",
+          "std": 0.500053,
+          "nunique": 310,
+          "spearman_corr_rul125": -0.6311
+        },
+        {
+          "sensor": "s3",
+          "std": 6.13115,
+          "nunique": 3012,
+          "spearman_corr_rul125": -0.6087
+        },
+        {
+          "sensor": "s8",
+          "std": 0.070985,
+          "nunique": 53,
+          "spearman_corr_rul125": -0.5727
+        },
+        {
+          "sensor": "s13",
+          "std": 0.071919,
+          "nunique": 56,
+          "spearman_corr_rul125": -0.5723
+        },
+        {
+          "sensor": "s9",
+          "std": 22.08288,
+          "nunique": 6403,
+          "spearman_corr_rul125": -0.3273
+        },
+        {
+          "sensor": "s14",
+          "std": 19.076176,
+          "nunique": 6078,
+          "spearman_corr_rul125": -0.2086
+        },
+        {
+          "sensor": "s6",
+          "std": 0.001389,
+          "nunique": 2,
+          "spearman_corr_rul125": -0.1173
+        },
+        {
+          "sensor": "s1",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        },
+        {
+          "sensor": "s5",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        },
+        {
+          "sensor": "s10",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        },
+        {
+          "sensor": "s16",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        },
+        {
+          "sensor": "s18",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        },
+        {
+          "sensor": "s19",
+          "std": 0.0,
+          "nunique": 1,
+          "spearman_corr_rul125": 0.0
+        }
+      ],
+      "random_split_engine_overlap": 100,
+      "total_train_engines": 100
+    }
+  },
+  "ai4i2020": {
+    "rows": 10000,
+    "failure_count": 339,
+    "failure_rate": 0.0339,
+    "failure_mode_counts": {
+      "TWF": 46,
+      "HDF": 115,
+      "PWF": 95,
+      "OSF": 98,
+      "RNF": 19
+    },
+    "type_breakdown": {
+      "H": {
+        "count": 1003,
+        "failures": 21,
+        "failure_rate": 0.02094
+      },
+      "L": {
+        "count": 6000,
+        "failures": 235,
+        "failure_rate": 0.03917
+      },
+      "M": {
+        "count": 2997,
+        "failures": 83,
+        "failure_rate": 0.02769
+      }
+    },
+    "leakage_audit": {
+      "twf_hdf_pwf_osf_union_roc_auc": 0.98673,
+      "twf_hdf_pwf_osf_union_recall": 0.97345,
+      "rnf_flagged_but_no_failure_count": 18,
+      "excluded_columns": [
+        "UDI",
+        "Product ID",
+        "TWF",
+        "HDF",
+        "PWF",
+        "OSF",
+        "RNF"
+      ]
+    },
+    "single_feature_roc_auc": {
+      "tool_wear_min": 0.6621,
+      "torque_nm": 0.7702,
+      "temp_diff_k_inv": 0.6624,
+      "mech_power_w": 0.7457,
+      "wear_torque_product": 0.7044
+    },
+    "missing_values": 0
+  }
+}
