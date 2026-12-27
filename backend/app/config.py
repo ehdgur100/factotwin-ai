@@ -1,0 +1,17 @@
+"""FactoTwin AI 백엔드 경로 및 기본 상수 설정."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+MODELS_DIR = BASE_DIR / "models"
+ARTIFACTS_DIR = BASE_DIR / "docs" / "artifacts"
+FRONTEND_DIST_DIR = BASE_DIR / "frontend" / "dist"
+SAMPLE_ENGINES_PATH = Path(__file__).resolve().parent / "data" / "sample_engines.json"
+
+RUL_CLIP = 125.0
+CMAPSS_ONNX_NAME = "cmapss_fd001_rul__catboost.onnx"
+AI4I_ONNX_NAME = "ai4i2020_failure__xgboost.onnx"
+PPO_MODEL_NAME = "ppo_factory_arm.zip"
+SAC_MODEL_NAME = "sac_factory_arm.zip"

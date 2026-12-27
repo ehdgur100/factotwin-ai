@@ -1,0 +1,60 @@
+"""FactoTwin AI Pydantic v2 요청/응답 스키마."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class RulPredictIn(BaseModel):
+    engine_id: str = "ENG-031"
+    # 미세 센서 열화/회복 시뮬레이션용 오프셋 (기본 0.0)
+    degradation_shift: float = Field(default=0.0, ge=-0.8, le=0.8)
+
+
+class RulPredictOut(BaseModel):
+    engine_id: str
+    observed_cycle: int
+    true_rul: float
+    predicted_rul: float
+    health_index: float
+    risk_level: str
+    recommended_action: str
+    runtime: str
+    inference_latency_ms: float
+
+
+class FailurePredictIn(BaseModel):
+    air_temp_k: float = Field(default=300.0, ge=290.0, le=310.0)
+    process_temp_k: float = Field(default=310.0, ge=300.0, le=320.0)
+    rotational_speed_rpm: float = Field(default=1500.0, ge=1100.0, le=2900.0)
+    torque_nm: float = Field(default=40.0, ge=3.0, le=80.0)
+    tool_wear_min: float = Field(default=80.0, ge=0.0, le=260.0)
+    product_type: Literal["L", "M", "H"] = "M"
+
+
+class FailurePredictOut(BaseModel):
+    failure_probability: float
+    decision: str
+    risk_level: str
+    physics_features: dict[str, float]
+    runtime: str
+    inference_latency_ms: float
+
+
+ControllerName = Literal[
+    "pd_ik_raw",
+    "pd_ik_cbf",
+    "ppo_raw",
+    "ppo_cbf",
+    "sac_raw",
+    "sac_cbf",
+]
+
+
+class TwinSimulateIn(BaseModel):
+    controller: ControllerName = "ppo_cbf"
+    seed: int = Field(default=1003, ge=0, le=100_000)
+    health_index: float = Field(default=1.0, ge=0.2, le=1.0)
+    obstacle_enabled: bool = True

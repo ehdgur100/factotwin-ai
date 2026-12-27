@@ -1,0 +1,99 @@
+"""FactoTwin AI REST API 라우터."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request, status
+
+from app.config import ARTIFACTS_DIR
+from app.schemas import FailurePredictIn, FailurePredictOut, RulPredictIn, RulPredictOut, TwinSimulateIn
+
+router = APIRouter(prefix="/api")
+
+
+def _load_json(name: str) -> dict[str, Any] | None:
+    path = ARTIFACTS_DIR / name
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+@router.get("/health")
+def health(request: Request) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "factotwin-ai",
+        "pdm": request.app.state.pdm_service.status(),
+        "twin": request.app.state.twin_service.status(),
+    }
+
+
+@router.get("/overview")
+def overview(request: Request) -> dict[str, Any]:
+    pdm_bench = _load_json("phase2_pdm_benchmark.json")
+    phys_bench = _load_json("phase3_physical_ai_benchmark.json")
+    return {
+        "pdm_status": request.app.state.pdm_service.status(),
+        "twin_status": request.app.state.twin_service.status(),
+        "cmapss_winner": pdm_bench["tracks"]["cmapss_fd001_rul"]["best_model"] if pdm_bench else None,
+        "ai4i_winner": pdm_bench["tracks"]["ai4i2020_failure"]["best_model"] if pdm_bench else None,
+        "selected_controller": phys_bench["selected_controller"] if phys_bench else None,
+    }
+
+
+@router.get("/pdm/sample-engines")
+def list_sample_engines(request: Request) -> list[dict[str, Any]]:
+    return request.app.state.pdm_service.list_sample_engines()
+
+
+@router.post("/pdm/predict-rul", response_model=RulPredictOut)
+def predict_rul(body: RulPredictIn, request: Request) -> dict[str, Any]:
+    try:
+        return request.app.state.pdm_service.predict_rul(
+            engine_id=body.engine_id,
+            degradation_shift=body.degradation_shift,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/pdm/predict-failure", response_model=FailurePredictOut)
+def predict_failure(body: FailurePredictIn, request: Request) -> dict[str, Any]:
+    return request.app.state.pdm_service.predict_failure(
+        air_temp_k=body.air_temp_k,
+        process_temp_k=body.process_temp_k,
+        rotational_speed_rpm=body.rotational_speed_rpm,
+        torque_nm=body.torque_nm,
+        tool_wear_min=body.tool_wear_min,
+        product_type=body.product_type,
+    )
+
+
+@router.post("/twin/simulate")
+def simulate_twin(body: TwinSimulateIn, request: Request) -> dict[str, Any]:
+    return request.app.state.twin_service.simulate(
+        controller=body.controller,
+        seed=body.seed,
+        health_index=body.health_index,
+        obstacle_enabled=body.obstacle_enabled,
+    )
+
+
+@router.get("/analytics/benchmarks")
+def get_benchmarks(request: Request) -> dict[str, Any]:
+    return {
+        "phase1_eda": _load_json("phase1_eda_metrics.json"),
+        "phase2_pdm": _load_json("phase2_pdm_benchmark.json"),
+        "phase2_serving": _load_json("phase2_serving_benchmark.json"),
+        "phase2_explain_drift": _load_json("phase2_explain_and_drift.json"),
+        "phase3_physical_ai": _load_json("phase3_physical_ai_benchmark.json"),
+        "runtime": {
+            "pdm": request.app.state.pdm_service.status(),
+            "twin": request.app.state.twin_service.status(),
+        },
+    }
