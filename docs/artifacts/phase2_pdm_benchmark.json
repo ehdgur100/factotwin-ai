@@ -1,0 +1,350 @@
+{
+  "experiment": "factotwin-pdm-phase2",
+  "mlflow_tracking_uri": "sqlite:///mlruns/mlflow.db",
+  "cost_assumptions_ai4i": {
+    "fn_cost": 100.0,
+    "fp_cost": 5.0
+  },
+  "total_time_sec": 94.26,
+  "tracks": {
+    "cmapss_fd001_rul": {
+      "track": "cmapss_fd001_rul",
+      "selection_metric": "val_rmse (lower is better)",
+      "feature_count": 76,
+      "active_sensor_count": 15,
+      "train_rows": 16561,
+      "val_rows": 4070,
+      "test_last_engines": 100,
+      "best_model": "catboost",
+      "best_gbdt_model": "catboost",
+      "best_gbdt_artifact": "models/best_cmapss_rul_gbdt.joblib",
+      "pytorch_artifact": "models/pytorch_cmapss_1d_cnn.pt",
+      "models": [
+        {
+          "model": "linear_ridge",
+          "family": "Linear",
+          "val_rmse": 15.6831,
+          "val_mae": 12.1023,
+          "val_nasa_score": 19436.91,
+          "rmse": 17.231,
+          "mae": 13.6869,
+          "r2": 0.8151,
+          "nasa_score": 481.62,
+          "early_pred_count": 46,
+          "late_pred_count": 54,
+          "train_time_sec": 0.09,
+          "latency_ms": {
+            "p50_ms": 0.2487,
+            "p95_ms": 0.3099,
+            "p99_ms": 0.3707,
+            "mean_ms": 0.2564
+          }
+        },
+        {
+          "model": "random_forest",
+          "family": "Bagging",
+          "val_rmse": 10.7112,
+          "val_mae": 7.0435,
+          "val_nasa_score": 8422.96,
+          "rmse": 12.4659,
+          "mae": 8.993,
+          "r2": 0.9032,
+          "nasa_score": 231.86,
+          "early_pred_count": 46,
+          "late_pred_count": 54,
+          "train_time_sec": 20.94,
+          "latency_ms": {
+            "p50_ms": 47.1469,
+            "p95_ms": 59.1393,
+            "p99_ms": 70.6907,
+            "mean_ms": 47.8706
+          }
+        },
+        {
+          "model": "lightgbm",
+          "family": "GBDT",
+          "val_rmse": 9.7786,
+          "val_mae": 6.2889,
+          "val_nasa_score": 7217.18,
+          "rmse": 11.4024,
+          "mae": 8.0175,
+          "r2": 0.919,
+          "nasa_score": 189.86,
+          "early_pred_count": 53,
+          "late_pred_count": 47,
+          "train_time_sec": 14.22,
+          "latency_ms": {
+            "p50_ms": 0.732,
+            "p95_ms": 0.8157,
+            "p99_ms": 1.0054,
+            "mean_ms": 0.7376
+          }
+        },
+        {
+          "model": "xgboost",
+          "family": "GBDT",
+          "val_rmse": 9.8417,
+          "val_mae": 6.3236,
+          "val_nasa_score": 7441.71,
+          "rmse": 11.7593,
+          "mae": 8.2411,
+          "r2": 0.9139,
+          "nasa_score": 200.44,
+          "early_pred_count": 51,
+          "late_pred_count": 49,
+          "train_time_sec": 10.07,
+          "latency_ms": {
+            "p50_ms": 0.1209,
+            "p95_ms": 0.1789,
+            "p99_ms": 0.1885,
+            "mean_ms": 0.1325
+          }
+        },
+        {
+          "model": "catboost",
+          "family": "GBDT",
+          "val_rmse": 9.7101,
+          "val_mae": 6.3508,
+          "val_nasa_score": 7064.82,
+          "rmse": 11.1868,
+          "mae": 7.969,
+          "r2": 0.9221,
+          "nasa_score": 173.53,
+          "early_pred_count": 54,
+          "late_pred_count": 46,
+          "train_time_sec": 2.6,
+          "latency_ms": {
+            "p50_ms": 0.3046,
+            "p95_ms": 0.4017,
+            "p99_ms": 0.5419,
+            "mean_ms": 0.3147
+          }
+        },
+        {
+          "model": "pytorch_1d_cnn_rul",
+          "family": "DeepLearning",
+          "val_rmse": 14.9162,
+          "val_mae": 11.1123,
+          "val_nasa_score": 15057.69,
+          "rmse": 15.6807,
+          "mae": 12.2426,
+          "r2": 0.8469,
+          "nasa_score": 427.83,
+          "early_pred_count": 44,
+          "late_pred_count": 56,
+          "train_time_sec": 27.8,
+          "latency_ms": {
+            "p50_ms": 0.2853,
+            "p95_ms": 0.345,
+            "p99_ms": 0.3536,
+            "mean_ms": 0.2886
+          }
+        }
+      ]
+    },
+    "ai4i2020_failure": {
+      "track": "ai4i2020_failure",
+      "selection_metric": "val_pr_auc (higher is better)",
+      "feature_count": 12,
+      "train_rows": 6000,
+      "val_rows": 2000,
+      "test_rows": 2000,
+      "test_failure_count": 68,
+      "best_model": "xgboost",
+      "best_gbdt_model": "xgboost",
+      "best_gbdt_artifact": "models/best_ai4i_failure_gbdt.joblib",
+      "pytorch_artifact": "models/pytorch_ai4i_mlp.pt",
+      "models": [
+        {
+          "model": "physics_rule_baseline",
+          "family": "Rule",
+          "val_pr_auc": 0.8051,
+          "pr_auc": 0.73912,
+          "roc_auc": 0.96155,
+          "recall_at_fpr_1pct": 0.83824,
+          "threshold_f1": 0.7,
+          "f1_at_val_threshold": 0.85714,
+          "precision_at_val_threshold": 0.87692,
+          "recall_at_val_threshold": 0.83824,
+          "threshold_cost": 0.4,
+          "expected_cost_per_1k": 602.5,
+          "confusion_matrix_cost_opt": {
+            "tn": 1771,
+            "fp": 161,
+            "fn": 4,
+            "tp": 64
+          },
+          "train_time_sec": 0.0,
+          "latency_ms": {
+            "p50_ms": 0.2713,
+            "p95_ms": 0.4337,
+            "p99_ms": 0.8852,
+            "mean_ms": 0.2998
+          }
+        },
+        {
+          "model": "isolation_forest",
+          "family": "Unsupervised",
+          "val_pr_auc": 0.139,
+          "pr_auc": 0.10876,
+          "roc_auc": 0.82034,
+          "recall_at_fpr_1pct": 0.05882,
+          "threshold_f1": -0.00016,
+          "f1_at_val_threshold": 0.10959,
+          "precision_at_val_threshold": 0.10256,
+          "recall_at_val_threshold": 0.11765,
+          "threshold_cost": -0.087313,
+          "expected_cost_per_1k": 2022.5,
+          "confusion_matrix_cost_opt": {
+            "tn": 1263,
+            "fp": 669,
+            "fn": 7,
+            "tp": 61
+          },
+          "train_time_sec": 0.51,
+          "latency_ms": {
+            "p50_ms": 15.9018,
+            "p95_ms": 17.6296,
+            "p99_ms": 19.9173,
+            "mean_ms": 16.1493
+          }
+        },
+        {
+          "model": "logistic_regression",
+          "family": "Linear",
+          "val_pr_auc": 0.42196,
+          "pr_auc": 0.42602,
+          "roc_auc": 0.92553,
+          "recall_at_fpr_1pct": 0.25,
+          "threshold_f1": 0.915024,
+          "f1_at_val_threshold": 0.39316,
+          "precision_at_val_threshold": 0.46939,
+          "recall_at_val_threshold": 0.33824,
+          "threshold_cost": 0.456296,
+          "expected_cost_per_1k": 1285.0,
+          "confusion_matrix_cost_opt": {
+            "tn": 1658,
+            "fp": 274,
+            "fn": 12,
+            "tp": 56
+          },
+          "train_time_sec": 0.02,
+          "latency_ms": {
+            "p50_ms": 0.2518,
+            "p95_ms": 0.3075,
+            "p99_ms": 0.3344,
+            "mean_ms": 0.2585
+          }
+        },
+        {
+          "model": "lightgbm",
+          "family": "GBDT",
+          "val_pr_auc": 0.84938,
+          "pr_auc": 0.8913,
+          "roc_auc": 0.98609,
+          "recall_at_fpr_1pct": 0.85294,
+          "threshold_f1": 0.190227,
+          "f1_at_val_threshold": 0.8169,
+          "precision_at_val_threshold": 0.78378,
+          "recall_at_val_threshold": 0.85294,
+          "threshold_cost": 0.001348,
+          "expected_cost_per_1k": 545.0,
+          "confusion_matrix_cost_opt": {
+            "tn": 1794,
+            "fp": 138,
+            "fn": 4,
+            "tp": 64
+          },
+          "train_time_sec": 1.83,
+          "latency_ms": {
+            "p50_ms": 0.6906,
+            "p95_ms": 0.7865,
+            "p99_ms": 0.9457,
+            "mean_ms": 0.7018
+          }
+        },
+        {
+          "model": "xgboost",
+          "family": "GBDT",
+          "val_pr_auc": 0.85033,
+          "pr_auc": 0.8671,
+          "roc_auc": 0.98648,
+          "recall_at_fpr_1pct": 0.88235,
+          "threshold_f1": 0.649343,
+          "f1_at_val_threshold": 0.81752,
+          "precision_at_val_threshold": 0.81159,
+          "recall_at_val_threshold": 0.82353,
+          "threshold_cost": 0.005187,
+          "expected_cost_per_1k": 490.0,
+          "confusion_matrix_cost_opt": {
+            "tn": 1796,
+            "fp": 136,
+            "fn": 3,
+            "tp": 65
+          },
+          "train_time_sec": 1.57,
+          "latency_ms": {
+            "p50_ms": 0.1104,
+            "p95_ms": 0.1886,
+            "p99_ms": 0.4629,
+            "mean_ms": 0.1326
+          }
+        },
+        {
+          "model": "catboost",
+          "family": "GBDT",
+          "val_pr_auc": 0.82476,
+          "pr_auc": 0.86263,
+          "roc_auc": 0.98629,
+          "recall_at_fpr_1pct": 0.82353,
+          "threshold_f1": 0.846979,
+          "f1_at_val_threshold": 0.80916,
+          "precision_at_val_threshold": 0.84127,
+          "recall_at_val_threshold": 0.77941,
+          "threshold_cost": 0.45912,
+          "expected_cost_per_1k": 497.5,
+          "confusion_matrix_cost_opt": {
+            "tn": 1793,
+            "fp": 139,
+            "fn": 3,
+            "tp": 65
+          },
+          "train_time_sec": 0.23,
+          "latency_ms": {
+            "p50_ms": 0.1878,
+            "p95_ms": 0.2799,
+            "p99_ms": 0.3524,
+            "mean_ms": 0.1994
+          }
+        },
+        {
+          "model": "pytorch_mlp",
+          "family": "DeepLearning",
+          "val_pr_auc": 0.69401,
+          "pr_auc": 0.73211,
+          "roc_auc": 0.97862,
+          "recall_at_fpr_1pct": 0.67647,
+          "threshold_f1": 0.873557,
+          "f1_at_val_threshold": 0.68571,
+          "precision_at_val_threshold": 0.66667,
+          "recall_at_val_threshold": 0.70588,
+          "threshold_cost": 0.190182,
+          "expected_cost_per_1k": 770.0,
+          "confusion_matrix_cost_opt": {
+            "tn": 1704,
+            "fp": 228,
+            "fn": 4,
+            "tp": 64
+          },
+          "train_time_sec": 3.09,
+          "latency_ms": {
+            "p50_ms": 0.1455,
+            "p95_ms": 0.1987,
+            "p99_ms": 0.2192,
+            "mean_ms": 0.1565
+          }
+        }
+      ]
+    }
+  }
+}

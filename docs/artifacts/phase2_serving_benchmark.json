@@ -1,0 +1,59 @@
+{
+  "cmapss_fd001_rul": {
+    "track": "cmapss_fd001_rul",
+    "model_name": "catboost",
+    "onnx_file": "models/cmapss_fd001_rul__catboost.onnx",
+    "onnx_size_kb": 2000.17,
+    "max_abs_diff_vs_native": 5e-05,
+    "parity_passed": true,
+    "single_row_native": {
+      "p50_ms": 0.3495,
+      "p95_ms": 0.5686,
+      "p99_ms": 0.6008
+    },
+    "single_row_onnx": {
+      "p50_ms": 0.0529,
+      "p95_ms": 0.0758,
+      "p99_ms": 0.0952
+    },
+    "single_p99_speedup": 6.31
+  },
+  "ai4i2020_failure": {
+    "track": "ai4i2020_failure",
+    "model_name": "xgboost",
+    "onnx_file": "models/ai4i2020_failure__xgboost.onnx",
+    "onnx_size_kb": 426.27,
+    "max_abs_diff_vs_native": 1e-07,
+    "parity_passed": true,
+    "single_row_native": {
+      "p50_ms": 0.0987,
+      "p95_ms": 0.1453,
+      "p99_ms": 0.1571
+    },
+    "single_row_onnx": {
+      "p50_ms": 0.0221,
+      "p95_ms": 0.0297,
+      "p99_ms": 0.0516
+    },
+    "single_p99_speedup": 3.04
+  },
+  "cmapss_pytorch_1d_cnn": {
+    "track": "cmapss_pytorch_1d_cnn",
+    "model_name": "pytorch_1d_cnn_rul",
+    "onnx_file": "models/cmapss_fd001_rul__pytorch_1d_cnn.onnx",
+    "onnx_size_kb": 60.69,
+    "max_abs_diff_vs_native": 3.8e-05,
+    "parity_passed": true,
+    "single_row_native": {
+      "p50_ms": 0.2316,
+      "p95_ms": 0.3266,
+      "p99_ms": 0.3921
+    },
+    "single_row_onnx": {
+      "p50_ms": 0.0291,
+      "p95_ms": 0.0476,
+      "p99_ms": 0.0609
+    },
+    "single_p99_speedup": 6.44
+  }
+}
