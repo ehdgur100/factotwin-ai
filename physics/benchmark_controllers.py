@@ -1,5 +1,10 @@
 """MuJoCo 로봇팔 제어기 6종 비교 학습·평가 스크립트 (PD, PPO, SAC × Raw / HOCBF 안전 필터).
 
+개선 사항:
+- PPO: SubprocVecEnv(4) 병렬 환경, 400,000 timesteps, 선형 LR 감쇠(3e-4 -> 3e-5), [256, 256], EvalCallback
+- SAC: 120,000 timesteps, replay buffer 120,000, [256, 256], train_freq=4 / gradient_steps=2, EvalCallback
+- 대시보드 샘플 에피소드: 최종 선정 제어기(selected_controller) 기준으로 자동 생성
+
 실행 예시:
     .venv/bin/python -m physics.benchmark_controllers
 """
@@ -7,12 +12,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
 from stable_baselines3 import PPO, SAC
+from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from physics.env import FactoryArmEnv, SAFE_RADIUS
 from physics.safety_filter import CbfSafetyFilter, PdTaskSpaceController
@@ -21,6 +30,30 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT_DIR / "models"
 ARTIFACT_PATH = ROOT_DIR / "docs" / "artifacts" / "phase3_physical_ai_benchmark.json"
 SAMPLE_EP_PATH = ROOT_DIR / "docs" / "artifacts" / "phase3_sample_episode.json"
+
+PPO_TIMESTEPS = 400_000
+SAC_TIMESTEPS = 120_000
+PPO_N_ENVS = 4
+
+
+def _linear_schedule(initial_value: float, final_value: float) -> Callable[[float], float]:
+    """SB3 progress_remaining(1.0 -> 0.0)에 따른 선형 학습률 스케줄."""
+
+    def _fn(progress_remaining: float) -> float:
+        return float(final_value + (initial_value - final_value) * progress_remaining)
+
+    return _fn
+
+
+def _make_train_env(seed_offset: int) -> Callable[[], Monitor]:
+    """SubprocVecEnv 워커용 pickle 가능 학습 환경 팩토리."""
+
+    def _init() -> Monitor:
+        env = FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing")
+        env.reset(seed=42 + seed_offset * 1000)
+        return Monitor(env)
+
+    return _init
 
 
 def _make_eval_specs() -> list[dict[str, Any]]:
@@ -189,50 +222,117 @@ def evaluate_controller(
 
 def train_policies() -> tuple[PPO, SAC, dict[str, Any]]:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    train_env = FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing")
 
-    print("[학습 1/2] PPO 정책 학습 (80,000 timesteps)...")
+    # 1) PPO (SubprocVecEnv 4개 병렬, 400k timesteps, EvalCallback 최적 체크포인트 선택)
+    ppo_best_dir = MODELS_DIR / "ppo_best"
+    if ppo_best_dir.exists():
+        shutil.rmtree(ppo_best_dir)
+    ppo_best_dir.mkdir(parents=True, exist_ok=True)
+
+    ppo_vec_env = SubprocVecEnv([_make_train_env(i) for i in range(PPO_N_ENVS)])
+    ppo_eval_env = Monitor(FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"))
+    ppo_eval_env.reset(seed=777)
+    ppo_eval_cb = EvalCallback(
+        ppo_eval_env,
+        best_model_save_path=str(ppo_best_dir),
+        log_path=str(ppo_best_dir),
+        eval_freq=max(1, 16_000 // PPO_N_ENVS),
+        n_eval_episodes=10,
+        deterministic=True,
+        render=False,
+        verbose=0,
+    )
+
+    print(f"[학습 1/2] PPO 정책 학습 ({PPO_TIMESTEPS:,} timesteps, SubprocVecEnv={PPO_N_ENVS})...")
     t0 = time.perf_counter()
     ppo = PPO(
         "MlpPolicy",
-        train_env,
-        learning_rate=3e-4,
-        n_steps=1024,
-        batch_size=128,
-        gamma=0.98,
-        ent_coef=0.005,
-        policy_kwargs={"net_arch": [128, 128]},
+        ppo_vec_env,
+        learning_rate=_linear_schedule(3e-4, 3e-5),
+        n_steps=512,
+        batch_size=256,
+        n_epochs=10,
+        gamma=0.985,
+        ent_coef=0.003,
+        policy_kwargs={"net_arch": [256, 256]},
         seed=42,
         verbose=0,
         device="cpu",
     )
-    ppo.learn(total_timesteps=80_000)
+    ppo.learn(total_timesteps=PPO_TIMESTEPS, callback=ppo_eval_cb)
     ppo_sec = time.perf_counter() - t0
-    ppo.save(str(MODELS_DIR / "ppo_factory_arm.zip"))
-    print(f"  -> PPO 저장 완료 ({ppo_sec:.1f}초)")
+    ppo_vec_env.close()
+    ppo_eval_env.close()
 
-    print("[학습 2/2] SAC 정책 학습 (25,000 timesteps)...")
+    ppo_best_zip = ppo_best_dir / "best_model.zip"
+    if ppo_best_zip.is_file():
+        ppo = PPO.load(str(ppo_best_zip), device="cpu")
+        ppo_best_source = "eval_callback_best"
+    else:
+        ppo_best_source = "final"
+    ppo.save(str(MODELS_DIR / "ppo_factory_arm.zip"))
+    print(f"  -> PPO 저장 완료 ({ppo_sec:.1f}초, source={ppo_best_source})")
+
+    # 2) SAC (120k timesteps, EvalCallback 최적 체크포인트 선택)
+    sac_best_dir = MODELS_DIR / "sac_best"
+    if sac_best_dir.exists():
+        shutil.rmtree(sac_best_dir)
+    sac_best_dir.mkdir(parents=True, exist_ok=True)
+
+    sac_train_env = Monitor(FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"))
+    sac_train_env.reset(seed=42)
+    sac_eval_env = Monitor(FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"))
+    sac_eval_env.reset(seed=888)
+    sac_eval_cb = EvalCallback(
+        sac_eval_env,
+        best_model_save_path=str(sac_best_dir),
+        log_path=str(sac_best_dir),
+        eval_freq=10_000,
+        n_eval_episodes=10,
+        deterministic=True,
+        render=False,
+        verbose=0,
+    )
+
+    print(f"[학습 2/2] SAC 정책 학습 ({SAC_TIMESTEPS:,} timesteps)...")
     t0 = time.perf_counter()
     sac = SAC(
         "MlpPolicy",
-        train_env,
+        sac_train_env,
         learning_rate=3e-4,
-        buffer_size=50_000,
-        learning_starts=1000,
-        batch_size=128,
-        tau=0.01,
-        gamma=0.98,
-        policy_kwargs={"net_arch": [128, 128]},
+        buffer_size=120_000,
+        learning_starts=2000,
+        batch_size=256,
+        train_freq=4,
+        gradient_steps=2,
+        tau=0.008,
+        gamma=0.985,
+        ent_coef="auto",
+        policy_kwargs={"net_arch": [256, 256]},
         seed=42,
         verbose=0,
         device="cpu",
     )
-    sac.learn(total_timesteps=25_000)
+    sac.learn(total_timesteps=SAC_TIMESTEPS, callback=sac_eval_cb)
     sac_sec = time.perf_counter() - t0
-    sac.save(str(MODELS_DIR / "sac_factory_arm.zip"))
-    print(f"  -> SAC 저장 완료 ({sac_sec:.1f}초)")
+    sac_train_env.close()
+    sac_eval_env.close()
 
-    return ppo, sac, {"ppo_train_sec": round(ppo_sec, 2), "sac_train_sec": round(sac_sec, 2)}
+    sac_best_zip = sac_best_dir / "best_model.zip"
+    if sac_best_zip.is_file():
+        sac = SAC.load(str(sac_best_zip), device="cpu")
+        sac_best_source = "eval_callback_best"
+    else:
+        sac_best_source = "final"
+    sac.save(str(MODELS_DIR / "sac_factory_arm.zip"))
+    print(f"  -> SAC 저장 완료 ({sac_sec:.1f}초, source={sac_best_source})")
+
+    return ppo, sac, {
+        "ppo_train_sec": round(ppo_sec, 2),
+        "sac_train_sec": round(sac_sec, 2),
+        "ppo_best_source": ppo_best_source,
+        "sac_best_source": sac_best_source,
+    }
 
 
 def main() -> None:
@@ -279,8 +379,10 @@ def main() -> None:
             "degraded_health": 0.45,
         },
         "training": {
-            "ppo_timesteps": 80000,
-            "sac_timesteps": 25000,
+            "ppo_timesteps": PPO_TIMESTEPS,
+            "sac_timesteps": SAC_TIMESTEPS,
+            "ppo_n_envs": PPO_N_ENVS,
+            "policy_net_arch": [256, 256],
             **train_meta,
         },
         "selection_rule": "안전 위반율 5% 이하 후보 중 도달 성공률 최대",
@@ -292,18 +394,27 @@ def main() -> None:
     ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     ARTIFACT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 대시보드 초기 미리보기용 샘플 에피소드 저장
+    # 대시보드 초기 미리보기용 샘플 에피소드 저장 (선정 제어기 기준)
+    fn_map = {
+        "pd_ik_raw": pd_fn,
+        "pd_ik_cbf": pd_fn,
+        "ppo_raw": ppo_fn,
+        "ppo_cbf": ppo_fn,
+        "sac_raw": sac_fn,
+        "sac_cbf": sac_fn,
+    }
+    sample_ctrl = winner["controller"]
     sample_env = FactoryArmEnv(obstacle_enabled=True, scenario_mode="crossing")
     sample_ep = rollout_episode(
         sample_env,
         seed=1003,
         health_index=1.0,
         obstacle_enabled=True,
-        nominal_torque_fn=sac_fn,
-        safety_filter=CbfSafetyFilter(sample_env.model),
+        nominal_torque_fn=fn_map[sample_ctrl],
+        safety_filter=CbfSafetyFilter(sample_env.model) if winner["use_cbf"] else None,
         record_frames=True,
     )
-    sample_ep["controller"] = "sac_cbf"
+    sample_ep["controller"] = sample_ctrl
     sample_ep.pop("latencies_ms", None)
     SAMPLE_EP_PATH.write_text(json.dumps(sample_ep, ensure_ascii=False), encoding="utf-8")
 

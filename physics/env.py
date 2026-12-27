@@ -235,12 +235,22 @@ class FactoryArmEnv(gym.Env):
         violated = bool(self.obstacle_enabled and clearance < 0.0)
         reached = bool(dist < REACH_TOL)
 
-        # 보상: 목표 접근 진척 + 도달 보너스 - 에너지 - 안전 구역 침범 벌점
-        reward = 4.5 * progress - 0.15 * dist - 0.008 * float(np.sum(act ** 2))
+        # 보상: 목표 접근 진척 + 근접 정밀 유도 - 정착 속도 감쇠 - 에너지 - 안전 구역 침범 벌점
+        reward = (
+            4.5 * progress
+            + 0.7 * float(np.exp(-((dist / 0.12) ** 2)))
+            - 0.15 * dist
+            - 0.012 * float(np.sum(act ** 2))
+        )
+        if dist < 0.12:
+            reward -= 0.04 * float(np.linalg.norm(self.data.qvel[:2]))
+        max_abs_qvel = float(np.max(np.abs(self.data.qvel[:2])))
+        if max_abs_qvel > 3.4:
+            reward -= 0.12 * (max_abs_qvel - 3.4)
         if violated:
-            reward -= 2.0 + 8.0 * abs(clearance)
-        elif self.obstacle_enabled and clearance < 0.05:
-            reward -= 0.15 * (0.05 - clearance)
+            reward -= 1.5 + 6.0 * abs(clearance)
+        elif self.obstacle_enabled and clearance < 0.04:
+            reward -= 0.12 * (0.04 - clearance)
 
         if reached:
             reward += 1.5
