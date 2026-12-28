@@ -8,6 +8,8 @@ export type ControllerName =
   | 'ppo_inloop_cbf'
   | 'sac_raw'
   | 'sac_cbf'
+  | 'sac_dr_raw'
+  | 'sac_dr_cbf'
 
 export type Controller3DName =
   | 'pd3d_raw'
@@ -20,6 +22,9 @@ export type Controller3DName =
 export interface SampleEngineItem {
   engine_id: string
   unit_id: number
+  subset?: string
+  regimes?: number
+  regime_id?: number
   observed_cycle: number
   true_rul: number
   cached_pred_rul: number
@@ -29,6 +34,9 @@ export interface SampleEngineItem {
 
 export interface RulPredictResult {
   engine_id: string
+  subset?: string
+  regimes?: number
+  regime_id?: number
   observed_cycle: number
   true_rul: number
   predicted_rul: number
@@ -314,6 +322,27 @@ export interface Benchmark3DReport {
   }
   selected_controller: string
   controllers: ControllerBenchmarkRow[]
+  robustness_3d?: {
+    robust_cbf_params: { robust_disturbance_bound: number; extra_margin_m: number }
+    regimes: Array<{ name: string; label: string }>
+    controllers: Record<
+      string,
+      {
+        controller: string
+        label: string
+        aggregate: {
+          episodes: number
+          success_rate: number
+          safety_violation_rate: number
+          total_violation_steps: number
+          min_clearance_m: number
+          mean_energy_j: number
+          control_latency_p99_ms: number
+        }
+      }
+    >
+    eval_time_sec: number
+  }
   total_time_sec: number
 }
 

@@ -77,7 +77,9 @@ export const api = {
 
 export const CONTROLLER_OPTIONS: Array<{ value: ControllerName; label: string }> = [
   { value: 'sac_cbf', label: 'SAC + HOCBF 안전 필터 (선정)' },
+  { value: 'sac_dr_cbf', label: '도메인 랜덤화 SAC + HOCBF (강건 권장)' },
   { value: 'ppo_inloop_cbf', label: 'CBF 내장 학습 PPO + HOCBF' },
+  { value: 'sac_dr_raw', label: '도메인 랜덤화 SAC (필터 없음)' },
   { value: 'sac_raw', label: 'SAC (안전 필터 없음)' },
   { value: 'ppo_cbf', label: 'PPO + HOCBF 안전 필터' },
   { value: 'ppo_raw', label: 'PPO (안전 필터 없음)' },

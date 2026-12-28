@@ -15,6 +15,7 @@ from app.config import (
     PPO_INLOOP_MODEL_NAME,
     PPO_MODEL_NAME,
     SAC_3D_MODEL_NAME,
+    SAC_DR_MODEL_NAME,
     SAC_MODEL_NAME,
 )
 from physics.env import FactoryArmEnv, LINK1_LEN, LINK2_LEN, OBS_RADIUS, SAFE_RADIUS
@@ -62,6 +63,7 @@ class TwinService:
         self.ppo_policy = _load_sb3_policy("PPO", mdir / PPO_MODEL_NAME)
         self.ppo_inloop_policy = _load_sb3_policy("PPO", mdir / PPO_INLOOP_MODEL_NAME)
         self.sac_policy = _load_sb3_policy("SAC", mdir / SAC_MODEL_NAME)
+        self.sac_dr_policy = _load_sb3_policy("SAC", mdir / SAC_DR_MODEL_NAME)
 
         # 3D (3-DOF 이동 장애물)
         self.env3d = FactoryArm3DEnv(obstacle_enabled=True, moving_obstacle=True)
@@ -71,7 +73,7 @@ class TwinService:
             self.env3d.model,
             use_nominal_model=True,
             robust_disturbance_bound=1.0,
-            extra_margin_m=0.010,
+            extra_margin_m=0.016,
         )
         self.ppo3d_policy = _load_sb3_policy("PPO", mdir / PPO_3D_MODEL_NAME)
         self.sac3d_policy = _load_sb3_policy("SAC", mdir / SAC_3D_MODEL_NAME)
@@ -82,6 +84,7 @@ class TwinService:
             "ppo_loaded": self.ppo_policy is not None,
             "ppo_inloop_loaded": self.ppo_inloop_policy is not None,
             "sac_loaded": self.sac_policy is not None,
+            "sac_dr_loaded": self.sac_dr_policy is not None,
             "ppo3d_loaded": self.ppo3d_policy is not None,
             "sac3d_loaded": self.sac3d_policy is not None,
         }
@@ -101,7 +104,10 @@ class TwinService:
         base_ctrl = controller.replace("_cbf", "").replace("_raw", "")
 
         fallback_used = False
-        if base_ctrl == "sac" and self.sac_policy is None:
+        if base_ctrl == "sac_dr" and self.sac_dr_policy is None:
+            base_ctrl = "sac" if self.sac_policy is not None else "pd_ik"
+            fallback_used = base_ctrl == "pd_ik"
+        elif base_ctrl == "sac" and self.sac_policy is None:
             base_ctrl = "pd_ik"
             fallback_used = True
         elif base_ctrl == "ppo_inloop" and self.ppo_inloop_policy is None:
@@ -146,7 +152,10 @@ class TwinService:
 
             for step_idx in range(1, self.env.max_steps + 1):
                 t0 = time.perf_counter()
-                if base_ctrl == "sac" and self.sac_policy is not None:
+                if base_ctrl == "sac_dr" and self.sac_dr_policy is not None:
+                    act, _ = self.sac_dr_policy.predict(obs, deterministic=True)
+                    tau_nom = np.asarray(act, dtype=np.float64) * self.env.tau_max
+                elif base_ctrl == "sac" and self.sac_policy is not None:
                     act, _ = self.sac_policy.predict(obs, deterministic=True)
                     tau_nom = np.asarray(act, dtype=np.float64) * self.env.tau_max
                 elif base_ctrl == "ppo_inloop" and self.ppo_inloop_policy is not None:

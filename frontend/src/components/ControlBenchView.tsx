@@ -249,6 +249,58 @@ export function ControlBenchView({ data }: ControlBenchViewProps) {
                 </tbody>
               </table>
             </div>
+            {b3.robustness_3d && (
+              <div style={{ borderTop: '1px solid var(--border-hairline)' }}>
+                <div className="panel-header" style={{ background: 'var(--bg-subtle)' }}>
+                  <div>
+                    <h3 className="panel-title" style={{ fontSize: 13 }}>
+                      3-DOF Sim-to-Real ±20% 동역학 섭동 강건성 (4개 조건 × 30시드 = 120 에피소드)
+                    </h3>
+                    <p className="panel-sub">
+                      명목 모델 분리 · 강건 파라미터 d={b3.robustness_3d.robust_cbf_params.robust_disturbance_bound}, +{b3.robustness_3d.robust_cbf_params.extra_margin_m * 100}cm
+                    </p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>제어기</th>
+                        <th>설명</th>
+                        <th>전체 성공률(120회)</th>
+                        <th>위반률</th>
+                        <th>위반 스텝</th>
+                        <th>최소 이격(m)</th>
+                        <th>평균 에너지(J)</th>
+                        <th>최대 p99(ms)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.values(b3.robustness_3d.controllers).map((c) => {
+                        const a = c.aggregate
+                        const ok = a.safety_violation_rate === 0 && a.success_rate >= 0.8
+                        return (
+                          <tr key={c.controller} className={ok ? 'row-winner' : ''}>
+                            <td className="mono">{c.controller}</td>
+                            <td>{c.label}</td>
+                            <td className="mono">{(a.success_rate * 100).toFixed(1)}%</td>
+                            <td>
+                              <span className={`badge mono ${a.safety_violation_rate === 0 ? 'badge-ok' : 'badge-danger'}`}>
+                                {(a.safety_violation_rate * 100).toFixed(1)}%
+                              </span>
+                            </td>
+                            <td className="mono">{a.total_violation_steps}</td>
+                            <td className="mono">{a.min_clearance_m.toFixed(4)}</td>
+                            <td className="mono">{a.mean_energy_j.toFixed(2)}</td>
+                            <td className="mono">{a.control_latency_p99_ms.toFixed(3)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </section>
         )
       })()}
