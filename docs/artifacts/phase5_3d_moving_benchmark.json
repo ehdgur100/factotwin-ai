@@ -129,6 +129,9 @@
       "robust_disturbance_bound": 1.0,
       "extra_margin_m": 0.016
     },
+    "sac3d_dr_timesteps": 40000,
+    "sac3d_dr_train_sec": 341.27,
+    "sac3d_dr_selected_source": "sac3d_dr_best",
     "regimes": [
       {
         "name": "nominal",
@@ -166,7 +169,7 @@
           "total_violation_steps": 563,
           "min_clearance_m": -0.1238,
           "mean_energy_j": 40.648,
-          "control_latency_p99_ms": 1.4485
+          "control_latency_p99_ms": 0.9276
         },
         "per_regime": [
           {
@@ -179,7 +182,7 @@
             "min_clearance_m": -0.1182,
             "mean_energy_j": 39.613,
             "cbf_intervention_rate": 0.0,
-            "control_latency_p99_ms": 1.4485
+            "control_latency_p99_ms": 0.8074
           },
           {
             "regime": "heavy_high_friction",
@@ -191,7 +194,7 @@
             "min_clearance_m": -0.1238,
             "mean_energy_j": 40.729,
             "cbf_intervention_rate": 0.0,
-            "control_latency_p99_ms": 0.8493
+            "control_latency_p99_ms": 0.8523
           },
           {
             "regime": "light_low_friction",
@@ -203,7 +206,7 @@
             "min_clearance_m": -0.1156,
             "mean_energy_j": 40.154,
             "cbf_intervention_rate": 0.0,
-            "control_latency_p99_ms": 0.5786
+            "control_latency_p99_ms": 0.9276
           },
           {
             "regime": "mixed_heavy_low_fric",
@@ -215,7 +218,7 @@
             "min_clearance_m": -0.1193,
             "mean_energy_j": 42.094,
             "cbf_intervention_rate": 0.0,
-            "control_latency_p99_ms": 0.634
+            "control_latency_p99_ms": 0.864
           }
         ]
       },
@@ -229,7 +232,7 @@
           "total_violation_steps": 159,
           "min_clearance_m": -0.0244,
           "mean_energy_j": 18.734,
-          "control_latency_p99_ms": 3.7063
+          "control_latency_p99_ms": 1.9108
         },
         "per_regime": [
           {
@@ -242,7 +245,7 @@
             "min_clearance_m": 0.0034,
             "mean_energy_j": 18.285,
             "cbf_intervention_rate": 0.4543,
-            "control_latency_p99_ms": 1.6349
+            "control_latency_p99_ms": 1.8451
           },
           {
             "regime": "heavy_high_friction",
@@ -254,7 +257,7 @@
             "min_clearance_m": -0.0227,
             "mean_energy_j": 19.936,
             "cbf_intervention_rate": 0.5393,
-            "control_latency_p99_ms": 3.7063
+            "control_latency_p99_ms": 1.8579
           },
           {
             "regime": "light_low_friction",
@@ -266,7 +269,7 @@
             "min_clearance_m": -0.0155,
             "mean_energy_j": 16.624,
             "cbf_intervention_rate": 0.4763,
-            "control_latency_p99_ms": 2.1795
+            "control_latency_p99_ms": 1.9108
           },
           {
             "regime": "mixed_heavy_low_fric",
@@ -278,7 +281,7 @@
             "min_clearance_m": -0.0244,
             "mean_energy_j": 20.091,
             "cbf_intervention_rate": 0.4613,
-            "control_latency_p99_ms": 1.9823
+            "control_latency_p99_ms": 1.8469
           }
         ]
       },
@@ -292,7 +295,7 @@
           "total_violation_steps": 0,
           "min_clearance_m": 0.004,
           "mean_energy_j": 18.567,
-          "control_latency_p99_ms": 2.0756
+          "control_latency_p99_ms": 2.1625
         },
         "per_regime": [
           {
@@ -305,7 +308,7 @@
             "min_clearance_m": 0.0391,
             "mean_energy_j": 18.22,
             "cbf_intervention_rate": 0.5143,
-            "control_latency_p99_ms": 1.916
+            "control_latency_p99_ms": 2.1138
           },
           {
             "regime": "heavy_high_friction",
@@ -317,7 +320,7 @@
             "min_clearance_m": 0.023,
             "mean_energy_j": 19.518,
             "cbf_intervention_rate": 0.6083,
-            "control_latency_p99_ms": 2.0756
+            "control_latency_p99_ms": 2.1599
           },
           {
             "regime": "light_low_friction",
@@ -329,7 +332,7 @@
             "min_clearance_m": 0.0229,
             "mean_energy_j": 16.512,
             "cbf_intervention_rate": 0.5287,
-            "control_latency_p99_ms": 1.7536
+            "control_latency_p99_ms": 2.1625
           },
           {
             "regime": "mixed_heavy_low_fric",
@@ -341,11 +344,74 @@
             "min_clearance_m": 0.004,
             "mean_energy_j": 20.017,
             "cbf_intervention_rate": 0.5505,
-            "control_latency_p99_ms": 1.9571
+            "control_latency_p99_ms": 2.0021
+          }
+        ]
+      },
+      "sac3d_dr_cbf_robust": {
+        "controller": "sac3d_dr_cbf_robust",
+        "label": "도메인 랜덤화 3D SAC + 강건 시간가변 HOCBF (d=1.0, +1.6cm)",
+        "aggregate": {
+          "episodes": 120,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0467,
+          "mean_energy_j": 19.528,
+          "control_latency_p99_ms": 2.6865
+        },
+        "per_regime": [
+          {
+            "regime": "nominal",
+            "label": "명목 (오차 없음)",
+            "episodes": 30,
+            "success_rate": 1.0,
+            "safety_violation_rate": 0.0,
+            "total_violation_steps": 0,
+            "min_clearance_m": 0.0566,
+            "mean_energy_j": 19.098,
+            "cbf_intervention_rate": 0.8023,
+            "control_latency_p99_ms": 2.6865
+          },
+          {
+            "regime": "heavy_high_friction",
+            "label": "질량+20% · 마찰+20%",
+            "episodes": 30,
+            "success_rate": 1.0,
+            "safety_violation_rate": 0.0,
+            "total_violation_steps": 0,
+            "min_clearance_m": 0.0558,
+            "mean_energy_j": 20.817,
+            "cbf_intervention_rate": 0.7448,
+            "control_latency_p99_ms": 2.3149
+          },
+          {
+            "regime": "light_low_friction",
+            "label": "질량-20% · 마찰-20%",
+            "episodes": 30,
+            "success_rate": 1.0,
+            "safety_violation_rate": 0.0,
+            "total_violation_steps": 0,
+            "min_clearance_m": 0.0467,
+            "mean_energy_j": 17.05,
+            "cbf_intervention_rate": 0.8592,
+            "control_latency_p99_ms": 2.204
+          },
+          {
+            "regime": "mixed_heavy_low_fric",
+            "label": "질량+20% · 마찰-20%",
+            "episodes": 30,
+            "success_rate": 1.0,
+            "safety_violation_rate": 0.0,
+            "total_violation_steps": 0,
+            "min_clearance_m": 0.0559,
+            "mean_energy_j": 21.148,
+            "cbf_intervention_rate": 0.7483,
+            "control_latency_p99_ms": 2.1752
           }
         ]
       }
     },
-    "eval_time_sec": 79.06
+    "eval_time_sec": 471.89
   }
 }

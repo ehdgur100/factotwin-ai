@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import time
@@ -24,6 +25,7 @@ import numpy as np
 import torch
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import SubprocVecEnv
 from torch.utils.data import DataLoader, TensorDataset
@@ -37,8 +39,10 @@ ARTIFACT_PATH = ROOT_DIR / "docs" / "artifacts" / "phase5_robustness_benchmark.j
 
 INLOOP_PPO_STEPS = 160_000
 SAC_DR_STEPS = 35_000
-BC_EPISODES = 40
-BC_EPOCHS = 30
+BC_EPISODES = 60
+BC_ACTOR_EPOCHS = 35
+BC_CRITIC_EPOCHS = 45
+PPO_GAMMA = 0.985
 INLOOP_N_ENVS = 4
 ROBUST_D_MAX = 0.5
 ROBUST_EXTRA_MARGIN = 0.005
@@ -109,13 +113,18 @@ def _make_eval_specs() -> list[dict[str, Any]]:
     return specs
 
 
-def _collect_bc_demos(sac_teacher: SAC, n_episodes: int = BC_EPISODES) -> tuple[np.ndarray, np.ndarray]:
-    """기존 SAC + HOCBF 안전 궤적에서 BC 초기화용 (obs, u_safe) 쌍을 수집합니다."""
-    env = FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing")
-    cbf = CbfSafetyFilter(env.model, use_nominal_model=True, maxiter=30)
+def _collect_bc_demos(
+    sac_teacher: SAC,
+    n_episodes: int = BC_EPISODES,
+    gamma: float = PPO_GAMMA,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """도메인 랜덤화된 CbfWrappedArmEnv에서 (obs, u_safe, 할인 수익 G_t) 궤적을 수집합니다."""
+    base_env = FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing")
+    env = CbfWrappedArmEnv(base_env, maxiter=30, randomize_dynamics=True)
     rng = np.random.default_rng(1234)
     obs_list: list[np.ndarray] = []
     act_list: list[np.ndarray] = []
+    ret_list: list[float] = []
 
     for ep in range(n_episodes):
         obs, _ = env.reset(
@@ -123,53 +132,104 @@ def _collect_bc_demos(sac_teacher: SAC, n_episodes: int = BC_EPISODES) -> tuple[
             options={
                 "health_index": float(rng.uniform(0.35, 1.0)),
                 "obstacle_enabled": True,
-                "mass_scale": float(rng.uniform(0.85, 1.15)),
-                "damping_scale": float(rng.uniform(0.85, 1.15)),
-                "torque_scale": float(rng.uniform(0.88, 1.0)),
-                "payload_mass_kg": float(rng.uniform(0.0, 0.30)),
+                "mass_scale": float(rng.uniform(0.82, 1.18)),
+                "damping_scale": float(rng.uniform(0.82, 1.18)),
+                "torque_scale": float(rng.uniform(0.86, 1.0)),
+                "payload_mass_kg": float(rng.uniform(0.0, 0.32)),
             },
         )
-        for _ in range(env.max_steps):
+        ep_obs: list[np.ndarray] = []
+        ep_act: list[np.ndarray] = []
+        ep_rew: list[float] = []
+        for _ in range(base_env.max_steps):
             act, _ = sac_teacher.predict(obs, deterministic=True)
-            tau_nom = np.asarray(act, dtype=np.float64) * env.tau_max
-            tau_safe, _ = cbf.filter_torque(env, tau_nom)
-            u_safe = np.clip(tau_safe / np.maximum(env.tau_max, 1e-6), -1.0, 1.0).astype(np.float32)
-            obs_list.append(np.asarray(obs, dtype=np.float32))
-            act_list.append(u_safe)
-            obs, _r, _t, trunc, _i = env.step_with_torque(tau_safe)
+            tau_nom = np.asarray(act, dtype=np.float64) * base_env.tau_max
+            tau_safe, _ = env.cbf.filter_torque(base_env, tau_nom)
+            u_safe = np.clip(tau_safe / np.maximum(base_env.tau_max, 1e-6), -1.0, 1.0).astype(np.float32)
+            ep_obs.append(np.asarray(obs, dtype=np.float32))
+            ep_act.append(u_safe)
+            obs, rew, _t, trunc, _i = env.step(u_safe)
+            ep_rew.append(float(rew))
             if trunc:
                 break
-    return np.asarray(obs_list, dtype=np.float32), np.asarray(act_list, dtype=np.float32)
+
+        # 에피소드 역순 누적 할인 수익(Monte-Carlo return G_t) 계산
+        g = 0.0
+        ep_ret = np.zeros(len(ep_rew), dtype=np.float32)
+        for t in range(len(ep_rew) - 1, -1, -1):
+            g = ep_rew[t] + gamma * g
+            ep_ret[t] = g
+        obs_list.extend(ep_obs)
+        act_list.extend(ep_act)
+        ret_list.extend(ep_ret.tolist())
+
+    return (
+        np.asarray(obs_list, dtype=np.float32),
+        np.asarray(act_list, dtype=np.float32),
+        np.asarray(ret_list, dtype=np.float32),
+    )
 
 
-def _bc_pretrain_ppo_actor(ppo_model: PPO, obs_arr: np.ndarray, act_arr: np.ndarray, epochs: int = BC_EPOCHS) -> float:
-    """PPO의 정책 네트워크(actor)만 MSE 행동 복제로 사전 초기화합니다."""
+def _bc_pretrain_ppo_actor_and_critic(
+    ppo_model: PPO,
+    obs_arr: np.ndarray,
+    act_arr: np.ndarray,
+    ret_arr: np.ndarray,
+    actor_epochs: int = BC_ACTOR_EPOCHS,
+    critic_epochs: int = BC_CRITIC_EPOCHS,
+) -> tuple[float, float]:
+    """PPO actor(행동 복제 MSE)와 critic(가치 함수 SmoothL1)을 함께 사전 초기화합니다."""
     policy = ppo_model.policy
     actor_params = list(policy.mlp_extractor.policy_net.parameters()) + list(policy.action_net.parameters())
-    opt = torch.optim.Adam(actor_params, lr=1.5e-3)
-    loader = DataLoader(
+    opt_a = torch.optim.Adam(actor_params, lr=1.5e-3)
+    loader_a = DataLoader(
         TensorDataset(torch.from_numpy(obs_arr), torch.from_numpy(act_arr)),
         batch_size=256,
         shuffle=True,
     )
-    last_loss = 0.0
+    last_actor_loss = 0.0
     policy.train()
-    for _ in range(epochs):
+    for _ in range(actor_epochs):
         losses: list[float] = []
-        for xb, yb in loader:
+        for xb, yb in loader_a:
             features = policy.extract_features(xb)
             latent_pi = policy.mlp_extractor.forward_actor(features)
             pred_mean = policy.action_net(latent_pi)
             loss = torch.mean((pred_mean - yb) ** 2)
-            opt.zero_grad(set_to_none=True)
+            opt_a.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(actor_params, 1.0)
-            opt.step()
+            opt_a.step()
             losses.append(float(loss.item()))
-        last_loss = float(np.mean(losses))
+        last_actor_loss = float(np.mean(losses))
+
+    # Critic(value_net + value_net head)을 실제 CbfWrappedArmEnv 할인 수익으로 사전 학습
+    critic_params = list(policy.mlp_extractor.value_net.parameters()) + list(policy.value_net.parameters())
+    opt_c = torch.optim.Adam(critic_params, lr=2.0e-3)
+    loss_fn_c = torch.nn.SmoothL1Loss(beta=2.0)
+    loader_c = DataLoader(
+        TensorDataset(torch.from_numpy(obs_arr), torch.from_numpy(ret_arr)),
+        batch_size=256,
+        shuffle=True,
+    )
+    last_critic_loss = 0.0
+    for _ in range(critic_epochs):
+        losses_c: list[float] = []
+        for xb, rb in loader_c:
+            features = policy.extract_features(xb)
+            latent_vf = policy.mlp_extractor.forward_critic(features)
+            pred_v = policy.value_net(latent_vf).squeeze(-1)
+            loss_c = loss_fn_c(pred_v, rb)
+            opt_c.zero_grad(set_to_none=True)
+            loss_c.backward()
+            torch.nn.utils.clip_grad_norm_(critic_params, 2.0)
+            opt_c.step()
+            losses_c.append(float(loss_c.item()))
+        last_critic_loss = float(np.mean(losses_c))
+
     with torch.no_grad():
-        policy.log_std.data.fill_(-1.1)
-    return last_loss
+        policy.log_std.data.fill_(-1.2)
+    return last_actor_loss, last_critic_loss
 
 
 def _eval_on_regime(
@@ -249,14 +309,18 @@ def _eval_on_regime(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--retrain-sac-dr", action="store_true", help="기존 sac_dr_factory_arm.zip이 있어도 재학습")
+    args = parser.parse_args()
+
     t_total = time.perf_counter()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     sac_base = SAC.load(str(MODELS_DIR / "sac_factory_arm.zip"), device="cpu")
 
-    # 1) BC 초기화 + 도메인 랜덤화 CBF-in-the-loop PPO 학습
-    print(f"[준비] 안전 궤적 BC 데이터 수집 ({BC_EPISODES} 에피소드)...")
+    # 1) Actor+Critic BC 초기화 + 도메인 랜덤화 CBF-in-the-loop PPO 학습
+    print(f"[준비] 안전 궤적 BC 데이터 수집 ({BC_EPISODES} 에피소드, 할인 수익 G_t 포함)...")
     t_bc = time.perf_counter()
-    bc_obs, bc_act = _collect_bc_demos(sac_base, n_episodes=BC_EPISODES)
+    bc_obs, bc_act, bc_ret = _collect_bc_demos(sac_base, n_episodes=BC_EPISODES, gamma=PPO_GAMMA)
     print(f"  -> BC 샘플 {len(bc_obs):,}건 수집 ({time.perf_counter() - t_bc:.1f}초)")
 
     ppo_best_dir = MODELS_DIR / "ppo_inloop_best"
@@ -268,21 +332,24 @@ def main() -> None:
     ppo_inloop = PPO(
         "MlpPolicy",
         vec_env,
-        learning_rate=_linear_schedule(1.2e-4, 2e-5),
+        learning_rate=_linear_schedule(1.2e-4, 1.5e-5),
         n_steps=512,
         batch_size=256,
         n_epochs=8,
-        gamma=0.985,
-        clip_range=0.15,
-        target_kl=0.015,
+        gamma=PPO_GAMMA,
+        clip_range=0.12,
+        target_kl=0.012,
+        vf_coef=0.7,
         ent_coef=0.002,
         policy_kwargs={"net_arch": [256, 256]},
         seed=42,
         verbose=0,
         device="cpu",
     )
-    bc_loss = _bc_pretrain_ppo_actor(ppo_inloop, bc_obs, bc_act, epochs=BC_EPOCHS)
-    print(f"  -> PPO BC 사전 학습 완료 (최종 MSE={bc_loss:.5f})")
+    bc_actor_loss, bc_critic_loss = _bc_pretrain_ppo_actor_and_critic(
+        ppo_inloop, bc_obs, bc_act, bc_ret, actor_epochs=BC_ACTOR_EPOCHS, critic_epochs=BC_CRITIC_EPOCHS
+    )
+    print(f"  -> PPO Actor+Critic BC 완료 (actor MSE={bc_actor_loss:.5f}, critic SmoothL1={bc_critic_loss:.4f})")
 
     eval_env_p = Monitor(
         CbfWrappedArmEnv(
@@ -291,6 +358,12 @@ def main() -> None:
             randomize_dynamics=False,
         )
     )
+    eval_env_p.reset(seed=909)
+    bc_base_mean, _ = evaluate_policy(ppo_inloop, eval_env_p, n_eval_episodes=10, deterministic=True)
+    bc_base_path = ppo_best_dir / "bc_baseline.zip"
+    ppo_inloop.save(str(bc_base_path))
+    print(f"  -> BC+Critic 기준 체크포인트 평가 보상={bc_base_mean:.2f}")
+
     eval_env_p.reset(seed=909)
     cb_p = EvalCallback(
         eval_env_p,
@@ -301,62 +374,77 @@ def main() -> None:
         deterministic=True,
         verbose=0,
     )
-    print(f"[학습 1/2] BC 기반 CBF-in-the-loop PPO 미세조정 ({INLOOP_PPO_STEPS:,} timesteps)...")
+    print(f"[학습 1/2] Actor+Critic BC 기반 CBF-in-the-loop PPO 미세조정 ({INLOOP_PPO_STEPS:,} timesteps)...")
     t0 = time.perf_counter()
     ppo_inloop.learn(total_timesteps=INLOOP_PPO_STEPS, callback=cb_p)
     inloop_sec = time.perf_counter() - t0
     vec_env.close()
+
+    # BC 기준 체크포인트 vs EvalCallback 최적 체크포인트 중 높은 보상 선택
+    best_model_path = ppo_best_dir / "best_model.zip"
+    selected_src = "bc_baseline"
+    if best_model_path.is_file():
+        cand_best = PPO.load(str(best_model_path), device="cpu")
+        eval_env_p.reset(seed=909)
+        cand_mean, _ = evaluate_policy(cand_best, eval_env_p, n_eval_episodes=10, deterministic=True)
+        print(f"  -> PPO RL 최적 보상={cand_mean:.2f} vs BC 기준={bc_base_mean:.2f}")
+        if cand_mean >= bc_base_mean:
+            ppo_inloop = cand_best
+            selected_src = "rl_finetuned_best"
+        else:
+            ppo_inloop = PPO.load(str(bc_base_path), device="cpu")
     eval_env_p.close()
-
-    if (ppo_best_dir / "best_model.zip").is_file():
-        ppo_inloop = PPO.load(str(ppo_best_dir / "best_model.zip"), device="cpu")
     ppo_inloop.save(str(MODELS_DIR / "ppo_inloop_factory_arm.zip"))
-    print(f"  -> ppo_inloop 저장 완료 ({inloop_sec:.1f}초)")
+    print(f"  -> ppo_inloop 저장 완료 ({selected_src}, {inloop_sec:.1f}초)")
 
-    # 2) 도메인 랜덤화 CBF-in-the-loop SAC 미세조정
-    sac_best_dir = MODELS_DIR / "sac_dr_best"
-    if sac_best_dir.exists():
-        shutil.rmtree(sac_best_dir)
-    sac_best_dir.mkdir(parents=True, exist_ok=True)
-
-    sac_tr = Monitor(
-        CbfWrappedArmEnv(
-            FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"),
-            maxiter=25,
-            randomize_dynamics=True,
+    # 2) 도메인 랜덤화 CBF-in-the-loop SAC (기존 모델 재사용 또는 --retrain-sac-dr)
+    sac_dr_path = MODELS_DIR / "sac_dr_factory_arm.zip"
+    sac_dr_sec = 0.0
+    if sac_dr_path.is_file() and not args.retrain_sac_dr:
+        print(f"[재사용] 기존 {sac_dr_path.name} 로드 (--retrain-sac-dr 미지정)")
+        sac_dr = SAC.load(str(sac_dr_path), device="cpu")
+    else:
+        sac_best_dir = MODELS_DIR / "sac_dr_best"
+        if sac_best_dir.exists():
+            shutil.rmtree(sac_best_dir)
+        sac_best_dir.mkdir(parents=True, exist_ok=True)
+        sac_tr = Monitor(
+            CbfWrappedArmEnv(
+                FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"),
+                maxiter=25,
+                randomize_dynamics=True,
+            )
         )
-    )
-    sac_tr.reset(seed=42)
-    sac_ev = Monitor(
-        CbfWrappedArmEnv(
-            FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"),
-            maxiter=25,
-            randomize_dynamics=False,
+        sac_tr.reset(seed=42)
+        sac_ev = Monitor(
+            CbfWrappedArmEnv(
+                FactoryArmEnv(obstacle_enabled=True, randomize_health=True, scenario_mode="crossing"),
+                maxiter=25,
+                randomize_dynamics=False,
+            )
         )
-    )
-    sac_ev.reset(seed=919)
-    cb_s = EvalCallback(
-        sac_ev,
-        best_model_save_path=str(sac_best_dir),
-        log_path=str(sac_best_dir),
-        eval_freq=5_000,
-        n_eval_episodes=10,
-        deterministic=True,
-        verbose=0,
-    )
-    print(f"[학습 2/2] 도메인 랜덤화 CBF-in-the-loop SAC 미세조정 ({SAC_DR_STEPS:,} timesteps)...")
-    t0 = time.perf_counter()
-    sac_dr = SAC.load(str(MODELS_DIR / "sac_factory_arm.zip"), env=sac_tr, device="cpu")
-    sac_dr.learning_starts = 1000
-    sac_dr.learn(total_timesteps=SAC_DR_STEPS, callback=cb_s, reset_num_timesteps=True)
-    sac_dr_sec = time.perf_counter() - t0
-    sac_tr.close()
-    sac_ev.close()
-
-    if (sac_best_dir / "best_model.zip").is_file():
-        sac_dr = SAC.load(str(sac_best_dir / "best_model.zip"), device="cpu")
-    sac_dr.save(str(MODELS_DIR / "sac_dr_factory_arm.zip"))
-    print(f"  -> sac_dr 저장 완료 ({sac_dr_sec:.1f}초)")
+        sac_ev.reset(seed=919)
+        cb_s = EvalCallback(
+            sac_ev,
+            best_model_save_path=str(sac_best_dir),
+            log_path=str(sac_best_dir),
+            eval_freq=5_000,
+            n_eval_episodes=10,
+            deterministic=True,
+            verbose=0,
+        )
+        print(f"[학습 2/2] 도메인 랜덤화 CBF-in-the-loop SAC 미세조정 ({SAC_DR_STEPS:,} timesteps)...")
+        t0 = time.perf_counter()
+        sac_dr = SAC.load(str(MODELS_DIR / "sac_factory_arm.zip"), env=sac_tr, device="cpu")
+        sac_dr.learning_starts = 1000
+        sac_dr.learn(total_timesteps=SAC_DR_STEPS, callback=cb_s, reset_num_timesteps=True)
+        sac_dr_sec = time.perf_counter() - t0
+        sac_tr.close()
+        sac_ev.close()
+        if (sac_best_dir / "best_model.zip").is_file():
+            sac_dr = SAC.load(str(sac_best_dir / "best_model.zip"), device="cpu")
+        sac_dr.save(str(sac_dr_path))
+        print(f"  -> sac_dr 저장 완료 ({sac_dr_sec:.1f}초)")
 
     # 3) 5개 섭동 조건 × 30시드 = 150 에피소드/제어기 평가
     eval_specs = _make_eval_specs()
@@ -375,8 +463,8 @@ def main() -> None:
         ("sac_cbf_standard", "SAC + 표준 HOCBF (d=0)", sac_base, cbf_std),
         ("sac_cbf_robust", f"SAC + 강건 HOCBF (d={ROBUST_D_MAX}, +{rob_cm:.1f}cm)", sac_base, cbf_rob),
         ("sac_dr_cbf_robust", f"도메인 랜덤화 SAC + 강건 HOCBF (d={ROBUST_D_MAX}, +{rob_cm:.1f}cm)", sac_dr, cbf_rob),
-        ("ppo_inloop_cbf", "BC+CBF 내장 PPO + 표준 HOCBF", ppo_inloop, cbf_std),
-        ("ppo_inloop_cbf_robust", "BC+CBF 내장 PPO + 강건 HOCBF", ppo_inloop, cbf_rob),
+        ("ppo_inloop_cbf", "BC(Actor+Critic)+CBF 내장 PPO + 표준 HOCBF", ppo_inloop, cbf_std),
+        ("ppo_inloop_cbf_robust", "BC(Actor+Critic)+CBF 내장 PPO + 강건 HOCBF", ppo_inloop, cbf_rob),
     ]
 
     print("\n[평가] Sim-to-Real 5개 섭동 조건 × 30시드 = 150 에피소드/제어기")
@@ -408,15 +496,25 @@ def main() -> None:
             f"최소이격={agg_clr:+.4f}m | p99={agg_p99:.3f}ms"
         )
 
+    prev_sac_sec = 259.54
+    if ARTIFACT_PATH.is_file() and sac_dr_sec == 0.0:
+        try:
+            prev_sac_sec = float(json.loads(ARTIFACT_PATH.read_text(encoding="utf-8")).get("sac_dr_train_sec", prev_sac_sec))
+        except Exception:
+            pass
+
     report = {
         "safe_radius_m": SAFE_RADIUS,
         "inloop_ppo_timesteps": INLOOP_PPO_STEPS,
         "inloop_ppo_train_sec": round(inloop_sec, 2),
+        "inloop_ppo_selected_source": selected_src,
         "bc_demo_episodes": BC_EPISODES,
         "bc_demo_samples": int(len(bc_obs)),
-        "bc_final_mse": round(bc_loss, 6),
+        "bc_final_mse": round(bc_actor_loss, 6),
+        "bc_critic_final_loss": round(bc_critic_loss, 6),
+        "bc_baseline_eval_reward": round(float(bc_base_mean), 3),
         "sac_dr_timesteps": SAC_DR_STEPS,
-        "sac_dr_train_sec": round(sac_dr_sec, 2),
+        "sac_dr_train_sec": round(sac_dr_sec if sac_dr_sec > 0.0 else prev_sac_sec, 2),
         "robust_cbf_params": {"robust_disturbance_bound": ROBUST_D_MAX, "extra_margin_m": ROBUST_EXTRA_MARGIN},
         "regimes": REGIMES,
         "controllers": controller_reports,
@@ -424,7 +522,7 @@ def main() -> None:
     }
     ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     ARTIFACT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\n[완료] 강건성 및 BC+CBF PPO / DR SAC 벤치마크 저장: {ARTIFACT_PATH} ({report['total_time_sec']}초)")
+    print(f"\n[완료] 강건성 및 BC(Actor+Critic)+CBF PPO / DR SAC 벤치마크 저장: {ARTIFACT_PATH} ({report['total_time_sec']}초)")
 
 
 if __name__ == "__main__":
