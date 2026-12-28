@@ -5,8 +5,17 @@ export type ControllerName =
   | 'pd_ik_cbf'
   | 'ppo_raw'
   | 'ppo_cbf'
+  | 'ppo_inloop_cbf'
   | 'sac_raw'
   | 'sac_cbf'
+
+export type Controller3DName =
+  | 'pd3d_raw'
+  | 'pd3d_cbf'
+  | 'ppo3d_raw'
+  | 'ppo3d_cbf'
+  | 'sac3d_raw'
+  | 'sac3d_cbf'
 
 export interface SampleEngineItem {
   engine_id: string
@@ -60,6 +69,9 @@ export interface TwinSimulateResult {
   fallback_to_pd: boolean
   seed: number
   health_index: number
+  mass_scale?: number
+  damping_scale?: number
+  robust_cbf?: boolean
   tau_max: [number, number]
   obstacle_enabled: boolean
   link_lengths: [number, number]
@@ -80,6 +92,49 @@ export interface TwinSimulateResult {
     control_latency_p99_ms: number
   }
   frames: TwinFrame[]
+}
+
+export interface Twin3DFrame {
+  step: number
+  q: [number, number, number]
+  shoulder: [number, number, number]
+  elbow: [number, number, number]
+  ee: [number, number, number]
+  obstacle_pos: [number, number, number]
+  clearance_m: number
+  tau: [number, number, number]
+  violated: boolean
+  cbf_intervened: boolean
+}
+
+export interface Twin3DSimulateResult {
+  controller: Controller3DName
+  fallback_to_pd: boolean
+  seed: number
+  health_index: number
+  mass_scale: number
+  robust_cbf: boolean
+  obstacle_enabled: boolean
+  moving_obstacle: boolean
+  tau_max: [number, number, number]
+  link_lengths: [number, number]
+  obs_radius: number
+  safe_radius: number
+  floor_z_min: number
+  target_pos: [number, number, number]
+  summary: {
+    success: boolean
+    final_dist_m: number
+    ever_violated: boolean
+    violation_steps: number
+    min_clearance_m: number
+    energy_j: number
+    steps: number
+    cbf_intervention_rate: number
+    control_latency_p50_ms: number
+    control_latency_p99_ms: number
+  }
+  frames: Twin3DFrame[]
 }
 
 export interface CmapssModelRow {
@@ -150,6 +205,118 @@ export interface ControllerBenchmarkRow {
   control_latency_p99_ms: number
 }
 
+export interface CmapssMultiReport {
+  active_sensor_count: number
+  feature_count_unified: number
+  fd002_regime_norm_ablation: {
+    raw_best_model: string
+    raw_test_rmse: number
+    raw_phm08: number
+    norm_best_model: string
+    norm_test_rmse: number
+    norm_phm08: number
+    test_rmse_gain: number
+  }
+  subsets: Record<
+    string,
+    {
+      regimes: number
+      train_rows: number
+      val_rows: number
+      test_engines: number
+      best_model: string
+      models: Array<{
+        model: string
+        val_rmse: number
+        test_rmse: number
+        test_mae: number
+        test_r2: number
+        test_nasa_score: number
+      }>
+    }
+  >
+  unified_all: {
+    train_rows: number
+    val_rows: number
+    test_engines: number
+    best_overall_model: string
+    best_gbdt_model: string
+    models: Array<{
+      model: string
+      val_rmse: number
+      test_rmse: number
+      test_mae: number
+      test_r2: number
+      test_nasa_score: number
+    }>
+    per_subset_breakdown: Record<
+      string,
+      { test_engines: number; test_rmse: number; test_mae: number; test_r2: number; test_nasa_score: number }
+    >
+    onnx_serving: {
+      model_name: string
+      onnx_size_kb: number
+      max_abs_diff_vs_native: number
+      single_p99_ms: number
+    }
+  }
+  total_time_sec: number
+}
+
+export interface RobustnessReport {
+  inloop_ppo_timesteps: number
+  inloop_ppo_train_sec: number
+  robust_cbf_params: { robust_disturbance_bound: number; extra_margin_m: number }
+  regimes: Array<{ name: string; label: string }>
+  controllers: Record<
+    string,
+    {
+      controller: string
+      label: string
+      aggregate: {
+        episodes: number
+        success_rate: number
+        safety_violation_rate: number
+        total_violation_steps: number
+        min_clearance_m: number
+        mean_energy_j: number
+        control_latency_p99_ms: number
+      }
+      per_regime: Array<{
+        regime: string
+        label: string
+        success_rate: number
+        safety_violation_rate: number
+        total_violation_steps: number
+        min_clearance_m: number
+        control_latency_p99_ms: number
+      }>
+    }
+  >
+  total_time_sec: number
+}
+
+export interface Benchmark3DReport {
+  environment: {
+    engine: string
+    links_m: number[]
+    obstacle_radius_m: number
+    safe_radius_m: number
+    floor_z_min_m: number
+    moving_obstacle: boolean
+    eval_episodes: number
+  }
+  training: {
+    ppo3d_timesteps: number
+    sac3d_timesteps: number
+    ppo3d_train_sec: number
+    sac3d_train_sec: number
+  }
+  selected_controller: string
+  controllers: ControllerBenchmarkRow[]
+  total_time_sec: number
+}
+
 export interface BenchmarkBundle {
   phase2_pdm: {
     total_time_sec: number
@@ -193,8 +360,18 @@ export interface BenchmarkBundle {
     controllers: ControllerBenchmarkRow[]
     total_time_sec: number
   } | null
+  phase5_cmapss_multi?: CmapssMultiReport | null
+  phase5_robustness?: RobustnessReport | null
+  phase5_3d_moving?: Benchmark3DReport | null
   runtime: {
     pdm: { cmapss_onnx_loaded: boolean; ai4i_onnx_loaded: boolean; sample_engine_count: number }
-    twin: { mujoco_ready: boolean; ppo_loaded: boolean; sac_loaded: boolean }
+    twin: {
+      mujoco_ready: boolean
+      ppo_loaded: boolean
+      ppo_inloop_loaded?: boolean
+      sac_loaded: boolean
+      ppo3d_loaded?: boolean
+      sac3d_loaded?: boolean
+    }
   }
 }

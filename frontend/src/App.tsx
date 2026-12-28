@@ -7,8 +7,10 @@ import { PdmView } from './components/PdmView'
 import { TwinView } from './components/TwinView'
 import type {
   BenchmarkBundle,
+  Controller3DName,
   ControllerName,
   SampleEngineItem,
+  Twin3DSimulateResult,
   TwinSimulateResult,
   ViewTab,
 } from './types'
@@ -16,7 +18,7 @@ import type {
 const VIEW_META: Record<ViewTab, { title: string; desc: string }> = {
   twin: {
     title: '디지털 트윈 · 로봇 제어실',
-    desc: 'MuJoCo 2자유도 로봇팔에 PD·PPO·SAC 제어기와 실시간 HOCBF 안전 필터를 적용해 궤적과 이격거리를 확인합니다.',
+    desc: 'MuJoCo 2D/3D 로봇팔에 PD·PPO·SAC 제어기와 강건·시간가변 HOCBF 안전 필터를 적용해 궤적과 이격거리를 확인합니다.',
   },
   pdm: {
     title: '예지보전 실시간 진단',
@@ -24,29 +26,42 @@ const VIEW_META: Record<ViewTab, { title: string; desc: string }> = {
   },
   'pdm-bench': {
     title: '예지보전 벤치마크',
-    desc: 'C-MAPSS 7종 회귀 모델, AI4I 8종 분류 모델, ONNX 지연시간, SHAP 기여도 및 PSI 드리프트 점검 결과입니다.',
+    desc: 'C-MAPSS FD001~FD004 다중 운용 조건 정규화, AI4I 2020 분류 모델, ONNX 지연시간, SHAP 기여도 및 PSI 드리프트 결과입니다.',
   },
   'control-bench': {
     title: '피지컬 AI 제어 벤치마크',
-    desc: '정상 및 열화(health=0.45) 설비 조건에서 제어기 6종의 도달 성공률, 안전 위반률, 제어 지연을 비교합니다.',
+    desc: '정상/열화(health=0.45), Sim-to-Real ±20% 섭동, 3-DOF 이동 장애물 조건의 제어기 비교 결과입니다.',
   },
 }
 
 export function App() {
   const [tab, setTab] = useState<ViewTab>('twin')
+  const [twinMode, setTwinMode] = useState<'2d' | '3d'>('2d')
   const [controller, setController] = useState<ControllerName>('sac_cbf')
+  const [controller3d, setController3d] = useState<Controller3DName>('sac3d_cbf')
   const [seed, setSeed] = useState(1003)
   const [healthIndex, setHealthIndex] = useState(1.0)
+  const [massScale, setMassScale] = useState(1.0)
+  const [robustCbf, setRobustCbf] = useState(false)
   const [obstacleEnabled, setObstacleEnabled] = useState(true)
+  const [movingObstacle, setMovingObstacle] = useState(true)
 
   const [simResult, setSimResult] = useState<TwinSimulateResult | null>(null)
+  const [sim3dResult, setSim3dResult] = useState<Twin3DSimulateResult | null>(null)
   const [simLoading, setSimLoading] = useState(false)
   const [engines, setEngines] = useState<SampleEngineItem[]>([])
   const [benchmarks, setBenchmarks] = useState<BenchmarkBundle | null>(null)
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
 
   const runSimulation = useCallback(
-    async (overrides?: Partial<{ controller: ControllerName; healthIndex: number }>) => {
+    async (
+      overrides?: Partial<{
+        controller: ControllerName
+        healthIndex: number
+        massScale: number
+        robustCbf: boolean
+      }>,
+    ) => {
       setSimLoading(true)
       setErrorBanner(null)
       try {
@@ -55,6 +70,8 @@ export function App() {
           seed,
           health_index: overrides?.healthIndex ?? healthIndex,
           obstacle_enabled: obstacleEnabled,
+          mass_scale: overrides?.massScale ?? massScale,
+          robust_cbf: overrides?.robustCbf ?? robustCbf,
         })
         setSimResult(res)
       } catch (e) {
@@ -63,7 +80,54 @@ export function App() {
         setSimLoading(false)
       }
     },
-    [controller, seed, healthIndex, obstacleEnabled],
+    [controller, seed, healthIndex, obstacleEnabled, massScale, robustCbf],
+  )
+
+  const runSimulation3D = useCallback(
+    async (
+      overrides?: Partial<{
+        controller: Controller3DName
+        healthIndex: number
+        massScale: number
+        robustCbf: boolean
+        movingObstacle: boolean
+      }>,
+    ) => {
+      setSimLoading(true)
+      setErrorBanner(null)
+      try {
+        const res = await api.simulateTwin3D({
+          controller: overrides?.controller ?? controller3d,
+          seed: seed < 3000 ? 3003 : seed,
+          health_index: overrides?.healthIndex ?? healthIndex,
+          obstacle_enabled: obstacleEnabled,
+          moving_obstacle: overrides?.movingObstacle ?? movingObstacle,
+          mass_scale: overrides?.massScale ?? massScale,
+          robust_cbf: overrides?.robustCbf ?? robustCbf,
+        })
+        setSim3dResult(res)
+      } catch (e) {
+        setErrorBanner(e instanceof Error ? e.message : 'MuJoCo 3D 시뮬레이션 호출 오류')
+      } finally {
+        setSimLoading(false)
+      }
+    },
+    [controller3d, seed, healthIndex, obstacleEnabled, movingObstacle, massScale, robustCbf],
+  )
+
+  const handleChangeMode = useCallback(
+    (nextMode: '2d' | '3d') => {
+      setTwinMode(nextMode)
+      if (nextMode === '3d') {
+        if (seed < 3000) setSeed(3003)
+        if (!sim3dResult) {
+          void runSimulation3D()
+        }
+      } else if (seed >= 3000 && seed <= 3050) {
+        setSeed(1003)
+      }
+    },
+    [seed, sim3dResult, runSimulation3D],
   )
 
   useEffect(() => {
@@ -75,6 +139,8 @@ export function App() {
         seed: 1003,
         health_index: 1.0,
         obstacle_enabled: true,
+        mass_scale: 1.0,
+        robust_cbf: false,
       })
       .then(setSimResult)
       .catch((e) => setErrorBanner(e instanceof Error ? e.message : '초기 시뮬레이션 오류'))
@@ -83,7 +149,11 @@ export function App() {
   const handleApplyHealthToTwin = (h: number) => {
     setHealthIndex(h)
     setTab('twin')
-    void runSimulation({ healthIndex: h })
+    if (twinMode === '3d') {
+      void runSimulation3D({ healthIndex: h })
+    } else {
+      void runSimulation({ healthIndex: h })
+    }
   }
 
   return (
@@ -154,7 +224,11 @@ export function App() {
           <div className="status-row">
             <span>RL 정책</span>
             <span className="mono">
-              {benchmarks?.runtime.twin.sac_loaded ? 'SAC/PPO' : 'PD 폴백'}
+              {benchmarks?.runtime.twin.sac3d_loaded
+                ? '2D+3D'
+                : benchmarks?.runtime.twin.sac_loaded
+                  ? 'SAC/PPO'
+                  : 'PD 폴백'}
             </span>
           </div>
         </div>
@@ -175,17 +249,29 @@ export function App() {
           {errorBanner && <div className="inline-feedback">{errorBanner}</div>}
           {tab === 'twin' && (
             <TwinView
+              mode={twinMode}
+              onChangeMode={handleChangeMode}
               simResult={simResult}
+              sim3dResult={sim3dResult}
               loading={simLoading}
               controller={controller}
+              controller3d={controller3d}
               seed={seed}
               healthIndex={healthIndex}
+              massScale={massScale}
+              robustCbf={robustCbf}
               obstacleEnabled={obstacleEnabled}
+              movingObstacle={movingObstacle}
               onChangeController={setController}
+              onChangeController3d={setController3d}
               onChangeSeed={setSeed}
               onChangeHealth={setHealthIndex}
+              onChangeMassScale={setMassScale}
+              onChangeRobustCbf={setRobustCbf}
               onChangeObstacle={setObstacleEnabled}
+              onChangeMovingObstacle={setMovingObstacle}
               onRunSimulation={runSimulation}
+              onRunSimulation3D={runSimulation3D}
             />
           )}
           {tab === 'pdm' && (

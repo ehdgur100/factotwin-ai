@@ -136,6 +136,122 @@ export function ControlBenchView({ data }: ControlBenchViewProps) {
           </div>
         </section>
       </div>
+
+      {data?.phase5_robustness && (() => {
+        const rob = data.phase5_robustness!
+        return (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Phase 5: Sim-to-Real ±20% 강건성 & CBF 내장 학습 PPO 비교</h2>
+                <p className="panel-sub">
+                  5개 동역학 섭동 조건 × 30시드 = 150 에피소드/제어기 (명목 모델 분리 · 강건 여유 d={rob.robust_cbf_params.robust_disturbance_bound}, +{rob.robust_cbf_params.extra_margin_m * 100}cm)
+                </p>
+              </div>
+              <span className="badge badge-info mono">PPO 내장 {rob.inloop_ppo_timesteps.toLocaleString('ko-KR')} steps</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>제어기</th>
+                    <th>설명</th>
+                    <th>전체 성공률(150회)</th>
+                    <th>위반률</th>
+                    <th>위반 스텝</th>
+                    <th>최소 이격(m)</th>
+                    <th>평균 에너지(J)</th>
+                    <th>최대 p99(ms)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.values(rob.controllers).map((c) => {
+                    const a = c.aggregate
+                    const ok = a.safety_violation_rate === 0 && a.success_rate >= 0.85
+                    return (
+                      <tr key={c.controller} className={ok ? 'row-winner' : ''}>
+                        <td className="mono">{c.controller}</td>
+                        <td>{c.label}</td>
+                        <td className="mono">{(a.success_rate * 100).toFixed(1)}%</td>
+                        <td>
+                          <span className={`badge mono ${a.safety_violation_rate === 0 ? 'badge-ok' : 'badge-danger'}`}>
+                            {(a.safety_violation_rate * 100).toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="mono">{a.total_violation_steps}</td>
+                        <td className="mono">{a.min_clearance_m.toFixed(4)}</td>
+                        <td className="mono">{a.mean_energy_j.toFixed(2)}</td>
+                        <td className="mono">{a.control_latency_p99_ms.toFixed(3)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )
+      })()}
+
+      {data?.phase5_3d_moving && (() => {
+        const b3 = data.phase5_3d_moving!
+        return (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Phase 5: 3-DOF 공간 로봇팔 + 이동 장애물 회피 (시간가변 HOCBF)</h2>
+                <p className="panel-sub">
+                  {b3.environment.engine} · 안전 반경 {b3.environment.safe_radius_m}m · 바닥 z≥{b3.environment.floor_z_min_m}m · {b3.environment.eval_episodes}개 에피소드
+                </p>
+              </div>
+              <span className="badge badge-ok mono">3D 선정: {b3.selected_controller}</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>제어기</th>
+                    <th>설명</th>
+                    <th>전체 성공률</th>
+                    <th>정상 / 열화</th>
+                    <th>안전 위반률</th>
+                    <th>위반 스텝</th>
+                    <th>최소 이격(m)</th>
+                    <th>에너지(J)</th>
+                    <th>p99(ms)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {b3.controllers.map((c) => {
+                    const win = c.controller === b3.selected_controller
+                    return (
+                      <tr key={c.controller} className={win ? 'row-winner' : ''}>
+                        <td className="mono">
+                          {c.controller}
+                          {win && <span className="badge badge-ok" style={{ marginLeft: 6 }}>선정</span>}
+                        </td>
+                        <td>{c.label}</td>
+                        <td className="mono">{(c.success_rate * 100).toFixed(1)}%</td>
+                        <td className="mono">
+                          {(c.normal_success_rate * 100).toFixed(1)}% / {(c.degraded_success_rate * 100).toFixed(1)}%
+                        </td>
+                        <td>
+                          <span className={`badge mono ${c.safety_violation_rate === 0 ? 'badge-ok' : 'badge-danger'}`}>
+                            {(c.safety_violation_rate * 100).toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="mono">{c.total_violation_steps}</td>
+                        <td className="mono">{c.min_clearance_m.toFixed(4)}</td>
+                        <td className="mono">{c.mean_energy_j.toFixed(2)}</td>
+                        <td className="mono">{c.control_latency_p99_ms.toFixed(3)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )
+      })()}
     </div>
   )
 }

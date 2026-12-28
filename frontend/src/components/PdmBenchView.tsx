@@ -227,6 +227,70 @@ export function PdmBenchView({ data }: PdmBenchViewProps) {
           </section>
         )}
       </div>
+
+      {data?.phase5_cmapss_multi && (() => {
+        const mc = data.phase5_cmapss_multi!
+        const abl = mc.fd002_regime_norm_ablation
+        const uni = mc.unified_all
+        return (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Phase 5: C-MAPSS FD001~FD004 다중 운전조건 및 군집 정규화</h2>
+                <p className="panel-sub">
+                  K-Means(6) 운전조건별 정규화 Ablation · FD002 TEST RMSE {abl.raw_test_rmse.toFixed(2)} → {abl.norm_test_rmse.toFixed(2)} (개선 {abl.test_rmse_gain >= 0 ? `-${abl.test_rmse_gain.toFixed(2)}` : `+${Math.abs(abl.test_rmse_gain).toFixed(2)}`}) · 통합 모델 ONNX p99 {uni.onnx_serving.single_p99_ms.toFixed(3)}ms
+                </p>
+              </div>
+              <span className="badge badge-ok mono">통합 선정: {uni.best_overall_model}</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>서브셋 / 실험</th>
+                    <th>운전조건</th>
+                    <th>테스트 엔진</th>
+                    <th>개별 최고 모델</th>
+                    <th>개별 TEST RMSE</th>
+                    <th>개별 PHM08</th>
+                    <th>통합 모델 TEST RMSE</th>
+                    <th>통합 모델 PHM08</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {['FD001', 'FD002', 'FD003', 'FD004'].map((sub) => {
+                    const s = mc.subsets[sub]
+                    if (!s) return null
+                    const best = s.models.find((m) => m.model === s.best_model) ?? s.models[0]
+                    const u = uni.per_subset_breakdown[sub]
+                    return (
+                      <tr key={sub}>
+                        <td className="mono">{sub}</td>
+                        <td className="mono">{s.regimes}개 군집</td>
+                        <td className="mono">{s.test_engines}대</td>
+                        <td className="mono">{s.best_model}</td>
+                        <td className="mono">{best.test_rmse.toFixed(4)}</td>
+                        <td className="mono">{best.test_nasa_score.toFixed(1)}</td>
+                        <td className="mono">{u ? u.test_rmse.toFixed(4) : '-'}</td>
+                        <td className="mono">{u ? u.test_nasa_score.toFixed(1) : '-'}</td>
+                      </tr>
+                    )
+                  })}
+                  <tr className="row-winner">
+                    <td className="mono">ALL (통합)</td>
+                    <td className="mono">공통 21센서</td>
+                    <td className="mono">{uni.test_engines}대</td>
+                    <td className="mono">{uni.best_overall_model}</td>
+                    <td className="mono" colSpan={2}>피처 {mc.feature_count_unified}개 · ONNX {uni.onnx_serving.onnx_size_kb.toFixed(0)}KB</td>
+                    <td className="mono">{(uni.models.find((m) => m.model === uni.best_overall_model) ?? uni.models[0]).test_rmse.toFixed(4)}</td>
+                    <td className="mono">{(uni.models.find((m) => m.model === uni.best_overall_model) ?? uni.models[0]).test_nasa_score.toFixed(1)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )
+      })()}
     </div>
   )
 }

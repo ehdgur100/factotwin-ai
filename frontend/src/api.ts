@@ -1,9 +1,11 @@
 import type {
   BenchmarkBundle,
+  Controller3DName,
   ControllerName,
   FailurePredictResult,
   RulPredictResult,
   SampleEngineItem,
+  Twin3DSimulateResult,
   TwinSimulateResult,
 } from './types'
 
@@ -49,8 +51,24 @@ export const api = {
     seed: number
     health_index: number
     obstacle_enabled: boolean
+    mass_scale?: number
+    damping_scale?: number
+    robust_cbf?: boolean
   }) =>
     reqJson<TwinSimulateResult>('/api/twin/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  simulateTwin3D: (payload: {
+    controller: Controller3DName
+    seed: number
+    health_index: number
+    obstacle_enabled: boolean
+    moving_obstacle: boolean
+    mass_scale?: number
+    robust_cbf?: boolean
+  }) =>
+    reqJson<Twin3DSimulateResult>('/api/twin/simulate-3d', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -59,9 +77,19 @@ export const api = {
 
 export const CONTROLLER_OPTIONS: Array<{ value: ControllerName; label: string }> = [
   { value: 'sac_cbf', label: 'SAC + HOCBF 안전 필터 (선정)' },
+  { value: 'ppo_inloop_cbf', label: 'CBF 내장 학습 PPO + HOCBF' },
   { value: 'sac_raw', label: 'SAC (안전 필터 없음)' },
   { value: 'ppo_cbf', label: 'PPO + HOCBF 안전 필터' },
   { value: 'ppo_raw', label: 'PPO (안전 필터 없음)' },
   { value: 'pd_ik_cbf', label: '작업공간 PD + HOCBF 안전 필터' },
   { value: 'pd_ik_raw', label: '작업공간 PD (안전 필터 없음)' },
+]
+
+export const CONTROLLER_3D_OPTIONS: Array<{ value: Controller3DName; label: string }> = [
+  { value: 'sac3d_cbf', label: '3D SAC + 시간가변 HOCBF (선정)' },
+  { value: 'ppo3d_cbf', label: '3D PPO + 시간가변 HOCBF' },
+  { value: 'sac3d_raw', label: '3D SAC (안전 필터 없음)' },
+  { value: 'ppo3d_raw', label: '3D PPO (안전 필터 없음)' },
+  { value: 'pd3d_cbf', label: '3D PD + 시간가변 HOCBF' },
+  { value: 'pd3d_raw', label: '3D PD (안전 필터 없음)' },
 ]
