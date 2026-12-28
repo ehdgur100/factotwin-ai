@@ -31,7 +31,8 @@ def test_pdm_prediction_endpoints():
         engines = client.get("/api/pdm/sample-engines")
         assert engines.status_code == 200
         items = engines.json()
-        assert len(items) == 8
+        # 기존 FD001 8기 + 다중 운용 조건(FD001~FD004) 12기 = 총 20기
+        assert len(items) == 20
 
         rul = client.post("/api/pdm/predict-rul", json={"engine_id": items[0]["engine_id"], "degradation_shift": 0.0})
         assert rul.status_code == 200

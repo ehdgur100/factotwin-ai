@@ -61,10 +61,10 @@ factotwin-ai/
   - `sac_raw` (`120k`): 성공 `100.0%`, 위반률 `50.0%` (`49` 스텝), 에너지 `43.210J`
   - `sac_cbf` (선정, `120k`): 성공 `100.0%` (정상 `100.0%` / 열화 `100.0%`, 이전 `20.0%`), 위반률 `0.0%` (`0` 스텝, 최소 이격 `+0.0452m`), 에너지 `13.281J`, 제어 `p99 1.8163ms`
 
-### 4. Phase 5: 다중 운용 조건 · 강건 HOCBF · 3-DOF 이동 장애물 ([`docs/BENCHMARK-phase5-upgrades.md`](docs/BENCHMARK-phase5-upgrades.md), [`docs/ADR-004-phase5-robust-3d-and-multicondition.md`](docs/ADR-004-phase5-robust-3d-and-multicondition.md))
-- C-MAPSS `FD001~FD004`: K-Means(6) 군집 정규화로 `FD002` `TEST RMSE 15.2187 -> 11.0917`(`-4.127`), `PHM08 1105.76 -> 592.61` 개선. 통합 `ALL` 707개 엔진에서 `gbdt_blend_ensemble` `TEST RMSE 11.1538`, `R2 0.9298`, 통합 ONNX(`cmapss_all__catboost.onnx`) `max_abs_diff 0.000198`, `p99 0.1518ms`.
-- Sim-to-Real ±20% 동역학 섭동(명목 모델 분리, 5개 조건 × 30시드 = 150 에피소드): `sac_raw` 위반 `45.3%`(`196` 스텝) 대비 `sac_cbf_standard`(`d=0`) 성공 `99.3%` / 위반 `0.0%` / 최소 이격 `+0.0229m`, `sac_cbf_robust`(`d=0.5, +0.5cm`) 성공 `98.7%` / 위반 `0.0%` / 최소 이격 `+0.0367m`. `ppo_inloop_cbf`는 웜스타트 200k 미세조정으로 기존 `0.0%`에서 `42.7%`(위반 `0`건)로 회복.
-- 3-DOF 공간 로봇팔 + 이동 장애물(바닥 `z >= 0.08m`, 고정 시드 30개): `sac3d_raw` 위반 `76.7%`(`132` 스텝) 대비 `sac3d_cbf`(선정) 성공 `96.7%`(정상 `100.0%` / 열화 `93.3%`), 위반 `0.0%`(`0` 스텝), 에너지 `18.285J`, `p99 3.496ms`. 대시보드에 2D/3D 전환, 아이소메트릭 3D SVG 뷰어, 질량 변동 슬라이더, 강건 HOCBF 토글 추가.
+### 4. Phase 5~6: 다중 운용 조건 · 강건 HOCBF · 3-DOF 이동 장애물 ([`docs/BENCHMARK-phase5-upgrades.md`](docs/BENCHMARK-phase5-upgrades.md), [`docs/ADR-004-phase5-robust-3d-and-multicondition.md`](docs/ADR-004-phase5-robust-3d-and-multicondition.md))
+- C-MAPSS `FD001~FD004`: K-Means(6) 군집 정규화와 팽창 잔차 TCN+어텐션 하이브리드(`gbdt_pytorch_hybrid`)로 `FD002` `TEST RMSE 15.2187 -> 10.7846`(`-4.4341`), `PHM08 1105.76 -> 529.36`(-52.1%) 개선. 통합 `ALL` 707개 엔진에서 `gbdt_blend_ensemble` `TEST RMSE 11.1538`, `R2 0.9298`, 통합 ONNX(`cmapss_all__catboost.onnx`) `max_abs_diff 0.000198`, `p50 0.0724ms` / `p99 0.1861ms`. 대시보드 `PdmView`에 `FD001~FD004` 실제 테스트 엔진 12기를 연결해 실시간 다중 조건 추론 지원.
+- Sim-to-Real ±20% 동역학 섭동(명목 모델 분리, 5개 조건 × 30시드 = 150 에피소드): `sac_raw` 위반 `45.3%`(`196` 스텝) 대비 `sac_cbf_standard`(`d=0`) 성공 `99.3%` / 위반 `0.0%` / 최소 이격 `+0.0229m`, `sac_dr_cbf_robust`(`d=0.5, +0.5cm`, 권장) 성공 `98.7%` / 위반 `0.0%` / 최소 이격 `+0.0438m` / 최대 `p99 2.0446ms`. `ppo_inloop_cbf`는 BC 사전 학습 + 도메인 랜덤화 + 투영 정렬 벌점으로 `0.0% -> 42.7% -> 72.7%`(위반 `0`건)까지 회복.
+- 3-DOF 공간 로봇팔 + 이동 장애물(바닥 `z >= 0.08m`): 명목 30시드에서 `sac3d_cbf` 성공 `96.7%` / 위반 `0.0%` / `p99 3.4963ms`. ±20% 질량·마찰 섭동 120 에피소드(`eval_3d_robustness`)에서는 표준 `sac3d_cbf`(`d=0`) 위반 `5.0%`(`159` 스텝)를 강건 여유 `(d=1.0, +1.6cm)`로 위반 `0.0%`(`0` 스텝, 성공률 `86.7%`, 최소 이격 `+0.0040m`, 최대 `p99 2.0756ms`)로 해소. 대시보드에 2D/3D 전환, 아이소메트릭 3D SVG 뷰어, 질량 변동 슬라이더, 강건 HOCBF 토글 및 2D/3D 섭동 비교표 반영.
 
 ## 실행 방법
 
@@ -86,11 +86,12 @@ uv pip install --python .venv/bin/python -e ".[ml,physics,dev]"
 # 4) Phase 3: MuJoCo PPO(400k)/SAC(120k) 학습 및 제어기 6종 평가
 .venv/bin/python -m physics.benchmark_controllers
 
-# 5) Phase 5: 다중 운용 조건·Sim-to-Real 강건성·3-DOF 이동 장애물 벤치마크
+# 5) Phase 5~6: 다중 운용 조건·Sim-to-Real 강건성·3-DOF 이동 장애물 벤치마크
 .venv/bin/python -m ml.features.multi_cmapss
 .venv/bin/python -m ml.training.benchmark_cmapss_all
 .venv/bin/python -m physics.benchmark_robust_and_inloop
 .venv/bin/python -m physics.benchmark_3d
+.venv/bin/python -m physics.eval_3d_robustness
 
 # 6) Phase 4: 프론트엔드 빌드 및 FastAPI 통합 서버 실행
 npm --prefix frontend install

@@ -122,3 +122,46 @@ def test_api_phase5_endpoints():
         b = bench.json()
         for key in ("phase5_cmapss_multi", "phase5_robustness", "phase5_3d_moving"):
             assert key in b
+
+        # 다중 운전조건(FD002/FD004) 통합 ONNX RUL 추론
+        engines = client.get("/api/pdm/sample-engines").json()
+        multi_ids = [e["engine_id"] for e in engines if e.get("subset") in ("FD002", "FD004")]
+        assert len(multi_ids) >= 2
+        r_rul = client.post("/api/pdm/predict-rul", json={"engine_id": multi_ids[0], "degradation_shift": 0.0})
+        assert r_rul.status_code == 200
+        d_rul = r_rul.json()
+        assert d_rul["subset"] in ("FD002", "FD004")
+        assert d_rul["regimes"] == 6
+        assert np.isfinite(d_rul["predicted_rul"])
+
+        # 도메인 랜덤화 SAC + 강건 HOCBF (2D)
+        r_dr = client.post(
+            "/api/twin/simulate",
+            json={
+                "controller": "sac_dr_cbf",
+                "seed": 1003,
+                "health_index": 0.45,
+                "obstacle_enabled": True,
+                "mass_scale": 1.2,
+                "damping_scale": 1.2,
+                "robust_cbf": True,
+            },
+        )
+        assert r_dr.status_code == 200
+        assert r_dr.json()["summary"]["violation_steps"] == 0
+
+        # 3D 열화 + 혼합 섭동(seed=4006): 강건 HOCBF 활성화 시 위반 0건
+        r3_rob = client.post(
+            "/api/twin/simulate-3d",
+            json={
+                "controller": "sac3d_cbf",
+                "seed": 4006,
+                "health_index": 0.45,
+                "obstacle_enabled": True,
+                "moving_obstacle": True,
+                "mass_scale": 1.2,
+                "robust_cbf": True,
+            },
+        )
+        assert r3_rob.status_code == 200
+        assert r3_rob.json()["summary"]["violation_steps"] == 0
