@@ -170,8 +170,9 @@ def _fit_gbdt_suite(
             "blend_weights": weights,
         }
     )
+    val_preds["gbdt_blend_ensemble"] = b_val
     test_preds["gbdt_blend_ensemble"] = b_te
-    return rows, fitted, test_preds, weights
+    return rows, fitted, val_preds, test_preds, weights
 
 
 def _export_and_bench_onnx(model_name: str, model: Any, X_te: np.ndarray) -> dict[str, Any]:
@@ -216,31 +217,68 @@ def _export_and_bench_onnx(model_name: str, model: Any, X_te: np.ndarray) -> dic
     }
 
 
-def _run_subset_cnn(sub: str, seq_cols: list[str], epochs: int = 35) -> dict[str, Any]:
+def _run_subset_cnn(
+    sub: str,
+    seq_cols: list[str],
+    *,
+    epochs: int = 45,
+    batch_size: int = 128,
+    lr: float = 1.2e-3,
+) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
     sdir = DATA_DIR / sub
     tr_df = pd.read_parquet(sdir / "train.parquet")
     va_df = pd.read_parquet(sdir / "val.parquet")
     te_full = pd.read_parquet(sdir / "test_full.parquet")
+
+    # 학습셋 분산이 0에 가까운 상수 채널을 동적으로 제거
+    valid_cols = [c for c in seq_cols if c in tr_df.columns and float(tr_df[c].std()) > 1e-6]
     t0 = time.perf_counter()
-    X_tr, y_tr = build_sequence_windows(tr_df, seq_cols, seq_len=30)
-    X_va, y_va = build_sequence_windows(va_df, seq_cols, seq_len=30)
-    X_te, y_te = build_sequence_windows(te_full, seq_cols, seq_len=30, last_only=True)
-    cnn = PyTorchRulCNN(in_channels=len(seq_cols), hidden=64, epochs=epochs, batch_size=192, lr=1.5e-3, seed=42)
+    X_tr, y_tr = build_sequence_windows(tr_df, valid_cols, seq_len=30)
+    X_va, y_va = build_sequence_windows(va_df, valid_cols, seq_len=30)
+    X_te, y_te = build_sequence_windows(te_full, valid_cols, seq_len=30, last_only=True)
+    cnn = PyTorchRulCNN(
+        in_channels=len(valid_cols),
+        hidden=64,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        weight_decay=5e-4,
+        patience=12,
+        seed=42,
+    )
     cnn.fit(X_tr, y_tr, X_va, y_va)
-    vp = cnn.predict(X_va)
-    tp = cnn.predict(X_te)
+    vp = np.clip(cnn.predict(X_va), 0.0, 125.0)
+    tp = np.clip(cnn.predict(X_te), 0.0, 125.0)
     vm = compute_rul_metrics(y_va, vp)
     tm = compute_rul_metrics(y_te, tp)
-    return {
-        "model": "pytorch_1d_cnn_rul",
-        "in_channels": len(seq_cols),
-        "val_rmse": vm["rmse"],
-        "test_rmse": tm["rmse"],
-        "test_mae": tm["mae"],
-        "test_r2": tm["r2"],
-        "test_nasa_score": tm["nasa_score"],
-        "train_time_sec": round(time.perf_counter() - t0, 2),
-    }
+    return (
+        {
+            "model": "pytorch_1d_cnn_rul",
+            "in_channels": len(valid_cols),
+            "val_rmse": vm["rmse"],
+            "test_rmse": tm["rmse"],
+            "test_mae": tm["mae"],
+            "test_r2": tm["r2"],
+            "test_nasa_score": tm["nasa_score"],
+            "train_time_sec": round(time.perf_counter() - t0, 2),
+        },
+        vp,
+        tp,
+    )
+
+
+def _search_two_way_rmse(p_a: np.ndarray, p_b: np.ndarray, y_val: np.ndarray, step: float = 0.05) -> float:
+    best_rmse = float("inf")
+    best_w = 1.0
+    ticks = int(round(1.0 / step))
+    for i in range(ticks + 1):
+        w = i * step
+        blend = np.clip(w * p_a + (1.0 - w) * p_b, 0.0, 125.0)
+        rmse = float(np.sqrt(np.mean((blend - y_val) ** 2)))
+        if rmse < best_rmse:
+            best_rmse = rmse
+            best_w = round(w, 4)
+    return best_w
 
 
 def main() -> None:
@@ -249,7 +287,12 @@ def main() -> None:
     feat_cols: list[str] = meta["feature_cols"]
     uni_cols: list[str] = meta["unified_feature_cols"]
     active_sensors: list[str] = meta["active_sensors"]
-    seq_cols = ["cycle"] + active_sensors + [f"{s}_delta_init" for s in active_sensors]
+    seq_cols = (
+        ["cycle"]
+        + active_sensors
+        + [f"{s}_delta_init" for s in active_sensors]
+        + [f"{s}_rm5" for s in active_sensors]
+    )
 
     # 1) FD002 K-Means 운전조건 정규화 Ablation (정규화 전 vs 후)
     print("\n[1/3] FD002 운전조건 정규화 Ablation (raw vs K-Means regime norm)")
@@ -257,7 +300,7 @@ def main() -> None:
     tr_r = pd.read_parquet(raw_dir / "train.parquet")
     va_r = pd.read_parquet(raw_dir / "val.parquet")
     te_r = pd.read_parquet(raw_dir / "test_last.parquet")
-    raw_rows, _, _, _ = _fit_gbdt_suite(
+    raw_rows, _, _, _, _ = _fit_gbdt_suite(
         tr_r[feat_cols].to_numpy(np.float32),
         tr_r["rul"].to_numpy(np.float32),
         va_r[feat_cols].to_numpy(np.float32),
@@ -270,27 +313,52 @@ def main() -> None:
     print(f"  - FD002_raw 최고({raw_best['model']}): val_RMSE={raw_best['val_rmse']:.3f} | test_RMSE={raw_best['test_rmse']:.3f} | PHM08={raw_best['test_nasa_score']:.1f}")
 
     # 2) 서브셋별(FD001~FD004) 비교
-    print("\n[2/3] 서브셋별(FD001~FD004) GBDT 3종 + 블렌드 (+ FD001/FD002 1D-CNN)")
+    print("\n[2/3] 서브셋별(FD001~FD004) GBDT 3종 + 블렌드 (+ FD001/FD002 TCN+Attention & 하이브리드)")
     subset_results: dict[str, Any] = {}
     for sub in ("FD001", "FD002", "FD003", "FD004"):
         sdir = DATA_DIR / sub
         tr = pd.read_parquet(sdir / "train.parquet")
         va = pd.read_parquet(sdir / "val.parquet")
         te = pd.read_parquet(sdir / "test_last.parquet")
+        y_va = va["rul"].to_numpy(np.float32)
+        y_te = te["rul"].to_numpy(np.float32)
         is_large = sub in ("FD002", "FD004")
-        rows, _, _, weights = _fit_gbdt_suite(
+        rows, _, val_preds, test_preds, weights = _fit_gbdt_suite(
             tr[feat_cols].to_numpy(np.float32),
             tr["rul"].to_numpy(np.float32),
             va[feat_cols].to_numpy(np.float32),
-            va["rul"].to_numpy(np.float32),
+            y_va,
             te[feat_cols].to_numpy(np.float32),
-            te["rul"].to_numpy(np.float32),
+            y_te,
             is_large=is_large,
         )
         if sub in ("FD001", "FD002"):
-            cnn_row = _run_subset_cnn(sub, seq_cols, epochs=28 if sub == "FD002" else 35)
+            cnn_row, cnn_val, cnn_te = _run_subset_cnn(sub, seq_cols, epochs=45, batch_size=128, lr=1.2e-3)
             rows.append(cnn_row)
-            print(f"  - {sub} pytorch_1d_cnn_rul: val_RMSE={cnn_row['val_rmse']:.3f} | test_RMSE={cnn_row['test_rmse']:.3f} | PHM08={cnn_row['test_nasa_score']:.1f}")
+            print(
+                f"  - {sub} pytorch_1d_cnn_rul ({cnn_row['in_channels']}ch TCN+Attn): "
+                f"val_RMSE={cnn_row['val_rmse']:.3f} | test_RMSE={cnn_row['test_rmse']:.3f} | PHM08={cnn_row['test_nasa_score']:.1f}"
+            )
+            w_gbdt = _search_two_way_rmse(val_preds["gbdt_blend_ensemble"], cnn_val, y_va, step=0.05)
+            h_val = np.clip(w_gbdt * val_preds["gbdt_blend_ensemble"] + (1.0 - w_gbdt) * cnn_val, 0.0, 125.0)
+            h_te = np.clip(w_gbdt * test_preds["gbdt_blend_ensemble"] + (1.0 - w_gbdt) * cnn_te, 0.0, 125.0)
+            h_vm = compute_rul_metrics(y_va, h_val)
+            h_tm = compute_rul_metrics(y_te, h_te)
+            hyb_row = {
+                "model": "gbdt_pytorch_hybrid",
+                "val_rmse": h_vm["rmse"],
+                "test_rmse": h_tm["rmse"],
+                "test_mae": h_tm["mae"],
+                "test_r2": h_tm["r2"],
+                "test_nasa_score": h_tm["nasa_score"],
+                "train_time_sec": 0.0,
+                "blend_weights": {"gbdt_blend_ensemble": w_gbdt, "pytorch_1d_cnn_rul": round(1.0 - w_gbdt, 4)},
+            }
+            rows.append(hyb_row)
+            print(
+                f"  - {sub} gbdt_pytorch_hybrid (w_gbdt={w_gbdt:.2f}): "
+                f"val_RMSE={hyb_row['val_rmse']:.3f} | test_RMSE={hyb_row['test_rmse']:.3f} | PHM08={hyb_row['test_nasa_score']:.1f}"
+            )
 
         best_row = min(rows, key=lambda r: r["val_rmse"])
         subset_results[sub] = {
@@ -316,7 +384,7 @@ def main() -> None:
     X_te_u = te_u[uni_cols].to_numpy(np.float32)
     y_te_u = te_u["rul"].to_numpy(np.float32)
 
-    uni_rows, uni_fitted, uni_test_preds, uni_weights = _fit_gbdt_suite(
+    uni_rows, uni_fitted, _uni_val_preds, uni_test_preds, uni_weights = _fit_gbdt_suite(
         tr_u[uni_cols].to_numpy(np.float32),
         tr_u["rul"].to_numpy(np.float32),
         va_u[uni_cols].to_numpy(np.float32),

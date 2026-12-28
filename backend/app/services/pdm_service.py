@@ -17,9 +17,11 @@ import numpy as np
 from app.config import (
     AI4I_ONNX_NAME,
     ARTIFACTS_DIR,
+    CMAPSS_MULTI_ONNX_NAME,
     CMAPSS_ONNX_NAME,
     MODELS_DIR,
     RUL_CLIP,
+    SAMPLE_ENGINES_MULTI_PATH,
     SAMPLE_ENGINES_PATH,
 )
 
@@ -62,20 +64,35 @@ def _extract_positive_prob(outputs: list[Any]) -> float:
 
 
 class PdmService:
-    """C-MAPSS RUL 회귀 및 AI4I 2020 고장 분류 서비스."""
+    """C-MAPSS RUL(FD001 + FD001~FD004 통합) 회귀 및 AI4I 2020 고장 분류 서비스."""
 
     def __init__(self, models_dir: Path | None = None) -> None:
         mdir = models_dir or MODELS_DIR
         self.cmapss_onnx_name = _resolve_onnx_name("cmapss_fd001_rul", CMAPSS_ONNX_NAME)
+        self.cmapss_multi_onnx_name = CMAPSS_MULTI_ONNX_NAME
         self.ai4i_onnx_name = _resolve_onnx_name("ai4i2020_failure", AI4I_ONNX_NAME)
         self.cmapss_path = mdir / self.cmapss_onnx_name
+        self.cmapss_multi_path = mdir / self.cmapss_multi_onnx_name
         self.ai4i_path = mdir / self.ai4i_onnx_name
         self.cmapss_sess = _create_ort_session(self.cmapss_path)
+        self.cmapss_multi_sess = _create_ort_session(self.cmapss_multi_path)
         self.ai4i_sess = _create_ort_session(self.ai4i_path)
 
         payload = json.loads(SAMPLE_ENGINES_PATH.read_text(encoding="utf-8"))
         self.cmapss_feature_cols: list[str] = payload["feature_cols"]
-        self.engines: list[dict[str, Any]] = payload["engines"]
+        legacy_engines: list[dict[str, Any]] = [
+            {**e, "subset": "FD001", "regimes": 1, "regime_id": 0, "_multi": False}
+            for e in payload["engines"]
+        ]
+
+        self.cmapss_multi_feature_cols: list[str] = []
+        multi_engines: list[dict[str, Any]] = []
+        if SAMPLE_ENGINES_MULTI_PATH.is_file():
+            multi_payload = json.loads(SAMPLE_ENGINES_MULTI_PATH.read_text(encoding="utf-8"))
+            self.cmapss_multi_feature_cols = multi_payload["feature_cols"]
+            multi_engines = [{**e, "_multi": True} for e in multi_payload["engines"]]
+
+        self.engines: list[dict[str, Any]] = legacy_engines + multi_engines
         self.engine_map = {e["engine_id"]: e for e in self.engines}
 
     def list_sample_engines(self) -> list[dict[str, Any]]:
@@ -87,6 +104,9 @@ class PdmService:
                 {
                     "engine_id": e["engine_id"],
                     "unit_id": e["unit_id"],
+                    "subset": e.get("subset", "FD001"),
+                    "regimes": int(e.get("regimes", 1)),
+                    "regime_id": int(e.get("regime_id", 0)),
                     "observed_cycle": e["observed_cycle"],
                     "true_rul": e["true_rul"],
                     "cached_pred_rul": rul,
@@ -109,20 +129,25 @@ class PdmService:
         if engine is None:
             raise KeyError(f"샘플 엔진 ID를 찾을 수 없습니다: {engine_id}")
 
+        is_multi = bool(engine.get("_multi", False))
+        sess = self.cmapss_multi_sess if is_multi else self.cmapss_sess
+        feat_cols = self.cmapss_multi_feature_cols if is_multi else self.cmapss_feature_cols
+        onnx_name = self.cmapss_multi_onnx_name if is_multi else self.cmapss_onnx_name
+
         t0 = time.perf_counter()
-        if self.cmapss_sess is not None:
+        if sess is not None and feat_cols:
             vals = []
-            for col in self.cmapss_feature_cols:
+            for col in feat_cols:
                 v = float(engine["features"][col])
                 # 열화 오프셋 시뮬레이션: 초기 대비 변화량 피처만 비례 이동
                 if col.endswith("_delta_init"):
                     v = v * (1.0 + degradation_shift)
                 vals.append(v)
             x = np.asarray([vals], dtype=np.float32)
-            inp_name = self.cmapss_sess.get_inputs()[0].name
-            out = self.cmapss_sess.run(None, {inp_name: x})[0]
+            inp_name = sess.get_inputs()[0].name
+            out = sess.run(None, {inp_name: x})[0]
             pred_rul = float(np.clip(np.asarray(out, dtype=np.float32).reshape(-1)[0], 0.0, RUL_CLIP))
-            runtime = f"ONNX Runtime ({self.cmapss_onnx_name})"
+            runtime = f"ONNX Runtime ({onnx_name})"
         else:
             pred_rul = float(np.clip(engine["cached_pred_rul"] * (1.0 - 0.35 * degradation_shift), 0.0, RUL_CLIP))
             runtime = "Cached Baseline Fallback"
@@ -132,6 +157,9 @@ class PdmService:
         risk, action = self._rul_risk_level(pred_rul)
         return {
             "engine_id": engine["engine_id"],
+            "subset": str(engine.get("subset", "FD001")),
+            "regimes": int(engine.get("regimes", 1)),
+            "regime_id": int(engine.get("regime_id", 0)),
             "observed_cycle": int(engine["observed_cycle"]),
             "true_rul": float(engine["true_rul"]),
             "predicted_rul": round(pred_rul, 2),
@@ -225,6 +253,7 @@ class PdmService:
     def status(self) -> dict[str, Any]:
         return {
             "cmapss_onnx_loaded": self.cmapss_sess is not None,
+            "cmapss_multi_onnx_loaded": self.cmapss_multi_sess is not None,
             "ai4i_onnx_loaded": self.ai4i_sess is not None,
             "sample_engine_count": len(self.engines),
         }

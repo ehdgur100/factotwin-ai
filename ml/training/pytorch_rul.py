@@ -58,7 +58,7 @@ class _ResidualConvBlock(nn.Module):
 
 
 class TemporalCNN1DNet(nn.Module):
-    """센서 시계열(B, C, T)을 입력받아 잔여 수명(RUL)을 예측하는 다중 스케일 팽창 잔차 1D-CNN."""
+    """센서 시계열(B, C, T)을 입력받아 잔여 수명(RUL)을 예측하는 팽창 잔차 TCN + 어텐션 풀링."""
 
     def __init__(self, in_channels: int, hidden: int = 64) -> None:
         super().__init__()
@@ -69,20 +69,27 @@ class TemporalCNN1DNet(nn.Module):
         )
         self.block1 = _ResidualConvBlock(hidden, dilation=1, dropout=0.10)
         self.block2 = _ResidualConvBlock(hidden, dilation=2, dropout=0.10)
+        self.block3 = _ResidualConvBlock(hidden, dilation=4, dropout=0.10)
+        self.attn = nn.Sequential(
+            nn.Conv1d(hidden, max(16, hidden // 2), kernel_size=1),
+            nn.SiLU(),
+            nn.Conv1d(max(16, hidden // 2), 1, kernel_size=1),
+        )
         self.avg_pool = nn.AdaptiveAvgPool1d(1)
-        self.max_pool = nn.AdaptiveMaxPool1d(1)
         self.head = nn.Sequential(
-            nn.Linear(hidden * 2, 48),
+            nn.Linear(hidden * 3, 64),
             nn.SiLU(),
             nn.Dropout(0.15),
-            nn.Linear(48, 1),
+            nn.Linear(64, 1),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = self.block2(self.block1(self.stem(x)))
+        h = self.block3(self.block2(self.block1(self.stem(x))))
+        last_f = h[:, :, -1]
+        weights = torch.softmax(self.attn(h), dim=-1)
+        attn_f = torch.sum(h * weights, dim=-1)
         avg_f = self.avg_pool(h).squeeze(-1)
-        max_f = self.max_pool(h).squeeze(-1)
-        feat = torch.cat([avg_f, max_f], dim=1)
+        feat = torch.cat([last_f, attn_f, avg_f], dim=1)
         return self.head(feat).squeeze(-1)
 
 
@@ -95,6 +102,8 @@ class PyTorchRulCNN:
         epochs: int = 45,
         batch_size: int = 128,
         lr: float = 1.5e-3,
+        weight_decay: float = 5e-4,
+        patience: int = 12,
         seed: int = 42,
         device: str = "cpu",
     ) -> None:
@@ -103,6 +112,8 @@ class PyTorchRulCNN:
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
+        self.weight_decay = weight_decay
+        self.patience = patience
         self.seed = seed
         self.device = torch.device(device)
         torch.manual_seed(seed)
@@ -138,11 +149,12 @@ class PyTorchRulCNN:
         xva_t = torch.from_numpy(xva).to(self.device)
         yva_t = y_val.astype(np.float32)
 
-        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=3e-4)
+        opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=self.weight_decay)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=self.epochs)
         loss_fn = nn.SmoothL1Loss(beta=8.0, reduction="none")
 
         best_rmse = float("inf")
+        stale = 0
         best_state = {k: v.detach().cpu().clone() for k, v in self.net.state_dict().items()}
 
         for _epoch in range(self.epochs):
@@ -167,7 +179,12 @@ class PyTorchRulCNN:
             val_rmse = float(np.sqrt(np.mean((val_pred - yva_t) ** 2)))
             if val_rmse < best_rmse:
                 best_rmse = val_rmse
+                stale = 0
                 best_state = {k: v.detach().cpu().clone() for k, v in self.net.state_dict().items()}
+            else:
+                stale += 1
+                if self.patience > 0 and stale >= self.patience:
+                    break
 
         self.net.load_state_dict(best_state)
         return {"best_val_rmse": best_rmse}

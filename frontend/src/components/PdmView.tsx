@@ -74,7 +74,7 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
                 <Gauge size={15} />
                 NASA C-MAPSS 터보팬 잔여 수명(RUL) 진단
               </h2>
-              <p className="panel-sub">실제 테스트 엔진 8종 기반 ONNX CatBoost 추론 및 로봇 건강도 연동</p>
+              <p className="panel-sub">FD001~FD004 테스트 엔진 20종 기반 ONNX CatBoost 추론 및 로봇 건강도 연동</p>
             </div>
           </div>
           <div className="panel-body controls-stack">
@@ -89,7 +89,7 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
               >
                 {engines.map((eng) => (
                   <option key={eng.engine_id} value={eng.engine_id}>
-                    {eng.engine_id} (관측 {eng.observed_cycle} 사이클 / 실제 RUL {eng.true_rul} / {eng.risk_level})
+                    [{eng.subset ?? 'FD001'} · {(eng.regimes ?? 1) > 1 ? `${eng.regimes}개 조건` : '단일'}] {eng.engine_id} (관측 {eng.observed_cycle} / 실제 RUL {eng.true_rul} / {eng.risk_level})
                   </option>
                 ))}
               </select>
@@ -123,6 +123,14 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
 
             {rulResult && (
               <div className="controls-stack" style={{ marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="badge badge-info mono">{rulResult.subset ?? 'FD001'}</span>
+                  <span className="badge badge-neutral">
+                    {(rulResult.regimes ?? 1) > 1
+                      ? `${rulResult.regimes}개 다중 운전조건 (군집 ${rulResult.regime_id ?? 0})`
+                      : '단일 운전조건'}
+                  </span>
+                </div>
                 <div className="kv-grid">
                   <div className="kv-box">
                     <div className="kv-label">예측 / 실제 RUL</div>

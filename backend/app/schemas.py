@@ -15,6 +15,9 @@ class RulPredictIn(BaseModel):
 
 class RulPredictOut(BaseModel):
     engine_id: str
+    subset: str = "FD001"
+    regimes: int = 1
+    regime_id: int = 0
     observed_cycle: int
     true_rul: float
     predicted_rul: float
@@ -51,6 +54,8 @@ ControllerName = Literal[
     "ppo_inloop_cbf",
     "sac_raw",
     "sac_cbf",
+    "sac_dr_raw",
+    "sac_dr_cbf",
 ]
 
 Controller3DName = Literal[
