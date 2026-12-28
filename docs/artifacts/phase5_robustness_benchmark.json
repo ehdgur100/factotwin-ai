@@ -1,0 +1,429 @@
+{
+  "safe_radius_m": 0.14,
+  "inloop_ppo_timesteps": 200000,
+  "inloop_ppo_train_sec": 307.14,
+  "robust_cbf_params": {
+    "robust_disturbance_bound": 0.5,
+    "extra_margin_m": 0.005
+  },
+  "regimes": [
+    {
+      "name": "nominal",
+      "label": "명목 (오차 없음)",
+      "mass_scale": 1.0,
+      "damping_scale": 1.0,
+      "torque_scale": 1.0,
+      "payload_mass_kg": 0.0
+    },
+    {
+      "name": "heavy_high_friction",
+      "label": "질량+20% · 마찰+20%",
+      "mass_scale": 1.2,
+      "damping_scale": 1.2,
+      "torque_scale": 1.0,
+      "payload_mass_kg": 0.0
+    },
+    {
+      "name": "light_low_friction",
+      "label": "질량-20% · 마찰-20%",
+      "mass_scale": 0.8,
+      "damping_scale": 0.8,
+      "torque_scale": 1.0,
+      "payload_mass_kg": 0.0
+    },
+    {
+      "name": "payload_torque_drop",
+      "label": "페이로드0.35kg · 토크-15%",
+      "mass_scale": 1.0,
+      "damping_scale": 1.0,
+      "torque_scale": 0.85,
+      "payload_mass_kg": 0.35
+    },
+    {
+      "name": "combined_worst",
+      "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+      "mass_scale": 1.2,
+      "damping_scale": 0.8,
+      "torque_scale": 0.85,
+      "payload_mass_kg": 0.35
+    }
+  ],
+  "controllers": {
+    "sac_raw": {
+      "controller": "sac_raw",
+      "label": "SAC (안전 필터 없음)",
+      "aggregate": {
+        "episodes": 150,
+        "success_rate": 1.0,
+        "safety_violation_rate": 0.4533,
+        "total_violation_steps": 196,
+        "min_clearance_m": -0.0332,
+        "mean_energy_j": 43.185,
+        "control_latency_p99_ms": 0.7911
+      },
+      "per_regime": [
+        {
+          "regime": "nominal",
+          "label": "명목 (오차 없음)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.5,
+          "total_violation_steps": 49,
+          "min_clearance_m": -0.0294,
+          "mean_energy_j": 43.21,
+          "cbf_intervention_rate": 0.0,
+          "control_latency_p99_ms": 0.7911
+        },
+        {
+          "regime": "heavy_high_friction",
+          "label": "질량+20% · 마찰+20%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.4,
+          "total_violation_steps": 39,
+          "min_clearance_m": -0.0262,
+          "mean_energy_j": 47.437,
+          "cbf_intervention_rate": 0.0,
+          "control_latency_p99_ms": 0.6792
+        },
+        {
+          "regime": "light_low_friction",
+          "label": "질량-20% · 마찰-20%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.6667,
+          "total_violation_steps": 51,
+          "min_clearance_m": -0.0332,
+          "mean_energy_j": 38.073,
+          "cbf_intervention_rate": 0.0,
+          "control_latency_p99_ms": 0.6534
+        },
+        {
+          "regime": "payload_torque_drop",
+          "label": "페이로드0.35kg · 토크-15%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.3667,
+          "total_violation_steps": 32,
+          "min_clearance_m": -0.0202,
+          "mean_energy_j": 42.57,
+          "cbf_intervention_rate": 0.0,
+          "control_latency_p99_ms": 0.5298
+        },
+        {
+          "regime": "combined_worst",
+          "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.3333,
+          "total_violation_steps": 25,
+          "min_clearance_m": -0.0167,
+          "mean_energy_j": 44.636,
+          "cbf_intervention_rate": 0.0,
+          "control_latency_p99_ms": 0.607
+        }
+      ]
+    },
+    "sac_cbf_standard": {
+      "controller": "sac_cbf_standard",
+      "label": "SAC + 표준 HOCBF (d=0)",
+      "aggregate": {
+        "episodes": 150,
+        "success_rate": 0.9933,
+        "safety_violation_rate": 0.0,
+        "total_violation_steps": 0,
+        "min_clearance_m": 0.0229,
+        "mean_energy_j": 13.301,
+        "control_latency_p99_ms": 2.7919
+      },
+      "per_regime": [
+        {
+          "regime": "nominal",
+          "label": "명목 (오차 없음)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0452,
+          "mean_energy_j": 13.281,
+          "cbf_intervention_rate": 0.8006,
+          "control_latency_p99_ms": 1.5302
+        },
+        {
+          "regime": "heavy_high_friction",
+          "label": "질량+20% · 마찰+20%",
+          "episodes": 30,
+          "success_rate": 0.9667,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0229,
+          "mean_energy_j": 13.775,
+          "cbf_intervention_rate": 0.8819,
+          "control_latency_p99_ms": 1.7154
+        },
+        {
+          "regime": "light_low_friction",
+          "label": "질량-20% · 마찰-20%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0571,
+          "mean_energy_j": 12.444,
+          "cbf_intervention_rate": 0.7206,
+          "control_latency_p99_ms": 2.7919
+        },
+        {
+          "regime": "payload_torque_drop",
+          "label": "페이로드0.35kg · 토크-15%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0464,
+          "mean_energy_j": 13.445,
+          "cbf_intervention_rate": 0.8281,
+          "control_latency_p99_ms": 1.913
+        },
+        {
+          "regime": "combined_worst",
+          "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0594,
+          "mean_energy_j": 13.558,
+          "cbf_intervention_rate": 0.8506,
+          "control_latency_p99_ms": 2.2693
+        }
+      ]
+    },
+    "sac_cbf_robust": {
+      "controller": "sac_cbf_robust",
+      "label": "SAC + 강건 HOCBF (d=0.5, +0.5cm)",
+      "aggregate": {
+        "episodes": 150,
+        "success_rate": 0.9867,
+        "safety_violation_rate": 0.0,
+        "total_violation_steps": 0,
+        "min_clearance_m": 0.0367,
+        "mean_energy_j": 12.775,
+        "control_latency_p99_ms": 1.9429
+      },
+      "per_regime": [
+        {
+          "regime": "nominal",
+          "label": "명목 (오차 없음)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0563,
+          "mean_energy_j": 12.729,
+          "cbf_intervention_rate": 0.8452,
+          "control_latency_p99_ms": 1.9429
+        },
+        {
+          "regime": "heavy_high_friction",
+          "label": "질량+20% · 마찰+20%",
+          "episodes": 30,
+          "success_rate": 0.9333,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0367,
+          "mean_energy_j": 13.268,
+          "cbf_intervention_rate": 0.9246,
+          "control_latency_p99_ms": 1.5971
+        },
+        {
+          "regime": "light_low_friction",
+          "label": "질량-20% · 마찰-20%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0632,
+          "mean_energy_j": 11.928,
+          "cbf_intervention_rate": 0.7593,
+          "control_latency_p99_ms": 1.7126
+        },
+        {
+          "regime": "payload_torque_drop",
+          "label": "페이로드0.35kg · 토크-15%",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0569,
+          "mean_energy_j": 12.909,
+          "cbf_intervention_rate": 0.8757,
+          "control_latency_p99_ms": 1.7
+        },
+        {
+          "regime": "combined_worst",
+          "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+          "episodes": 30,
+          "success_rate": 1.0,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0632,
+          "mean_energy_j": 13.04,
+          "cbf_intervention_rate": 0.8998,
+          "control_latency_p99_ms": 1.81
+        }
+      ]
+    },
+    "ppo_inloop_cbf": {
+      "controller": "ppo_inloop_cbf",
+      "label": "CBF 내장 학습 PPO + 표준 HOCBF",
+      "aggregate": {
+        "episodes": 150,
+        "success_rate": 0.4267,
+        "safety_violation_rate": 0.0,
+        "total_violation_steps": 0,
+        "min_clearance_m": 0.0048,
+        "mean_energy_j": 11.319,
+        "control_latency_p99_ms": 2.9658
+      },
+      "per_regime": [
+        {
+          "regime": "nominal",
+          "label": "명목 (오차 없음)",
+          "episodes": 30,
+          "success_rate": 0.3333,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0348,
+          "mean_energy_j": 10.987,
+          "cbf_intervention_rate": 0.9669,
+          "control_latency_p99_ms": 2.9658
+        },
+        {
+          "regime": "heavy_high_friction",
+          "label": "질량+20% · 마찰+20%",
+          "episodes": 30,
+          "success_rate": 0.4,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.063,
+          "mean_energy_j": 10.643,
+          "cbf_intervention_rate": 0.9993,
+          "control_latency_p99_ms": 1.3818
+        },
+        {
+          "regime": "light_low_friction",
+          "label": "질량-20% · 마찰-20%",
+          "episodes": 30,
+          "success_rate": 0.2667,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0048,
+          "mean_energy_j": 11.113,
+          "cbf_intervention_rate": 0.9519,
+          "control_latency_p99_ms": 1.3304
+        },
+        {
+          "regime": "payload_torque_drop",
+          "label": "페이로드0.35kg · 토크-15%",
+          "episodes": 30,
+          "success_rate": 0.4333,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0362,
+          "mean_energy_j": 11.273,
+          "cbf_intervention_rate": 0.9698,
+          "control_latency_p99_ms": 1.634
+        },
+        {
+          "regime": "combined_worst",
+          "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+          "episodes": 30,
+          "success_rate": 0.7,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0055,
+          "mean_energy_j": 12.581,
+          "cbf_intervention_rate": 0.9494,
+          "control_latency_p99_ms": 1.4281
+        }
+      ]
+    },
+    "ppo_inloop_cbf_robust": {
+      "controller": "ppo_inloop_cbf_robust",
+      "label": "CBF 내장 학습 PPO + 강건 HOCBF",
+      "aggregate": {
+        "episodes": 150,
+        "success_rate": 0.3067,
+        "safety_violation_rate": 0.0,
+        "total_violation_steps": 0,
+        "min_clearance_m": 0.021,
+        "mean_energy_j": 10.586,
+        "control_latency_p99_ms": 1.9367
+      },
+      "per_regime": [
+        {
+          "regime": "nominal",
+          "label": "명목 (오차 없음)",
+          "episodes": 30,
+          "success_rate": 0.2667,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0377,
+          "mean_energy_j": 10.393,
+          "cbf_intervention_rate": 0.9811,
+          "control_latency_p99_ms": 1.6744
+        },
+        {
+          "regime": "heavy_high_friction",
+          "label": "질량+20% · 마찰+20%",
+          "episodes": 30,
+          "success_rate": 0.1667,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.069,
+          "mean_energy_j": 9.739,
+          "cbf_intervention_rate": 1.0,
+          "control_latency_p99_ms": 1.6626
+        },
+        {
+          "regime": "light_low_friction",
+          "label": "질량-20% · 마찰-20%",
+          "episodes": 30,
+          "success_rate": 0.2667,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.021,
+          "mean_energy_j": 10.514,
+          "cbf_intervention_rate": 0.9593,
+          "control_latency_p99_ms": 1.8721
+        },
+        {
+          "regime": "payload_torque_drop",
+          "label": "페이로드0.35kg · 토크-15%",
+          "episodes": 30,
+          "success_rate": 0.3333,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0417,
+          "mean_energy_j": 10.582,
+          "cbf_intervention_rate": 0.9817,
+          "control_latency_p99_ms": 1.8138
+        },
+        {
+          "regime": "combined_worst",
+          "label": "복합 최악 (+20%/-20%/-15%/0.35kg)",
+          "episodes": 30,
+          "success_rate": 0.5,
+          "safety_violation_rate": 0.0,
+          "total_violation_steps": 0,
+          "min_clearance_m": 0.0244,
+          "mean_energy_j": 11.704,
+          "cbf_intervention_rate": 0.9641,
+          "control_latency_p99_ms": 1.9367
+        }
+      ]
+    }
+  },
+  "total_time_sec": 468.71
+}

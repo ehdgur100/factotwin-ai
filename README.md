@@ -33,11 +33,12 @@ factotwin-ai/
 │   └── train_physical_ai_gpu.ipynb # RTX 4060 Ti / Colab GPU 확장 학습 노트북
 ├── backend/app/                # FastAPI 서버 (동적 ONNX 추론 + MuJoCo 시뮬레이션 API)
 ├── frontend/                   # React + TypeScript + Vite + Vanilla CSS 운영 콘솔
-├── docs/                       # EDA·벤치마크 리포트, ADR-001~003, 지표 JSON
+├── docs/                       # EDA·벤치마크 리포트, ADR-001~004, 지표 JSON
 └── tests/
     ├── test_pdm_pipeline.py
     ├── test_pdm_models_and_onnx.py
     ├── test_mujoco_env_and_cbf.py
+    ├── test_phase5_upgrades.py
     └── test_api_e2e.py
 ```
 
@@ -60,6 +61,11 @@ factotwin-ai/
   - `sac_raw` (`120k`): 성공 `100.0%`, 위반률 `50.0%` (`49` 스텝), 에너지 `43.210J`
   - `sac_cbf` (선정, `120k`): 성공 `100.0%` (정상 `100.0%` / 열화 `100.0%`, 이전 `20.0%`), 위반률 `0.0%` (`0` 스텝, 최소 이격 `+0.0452m`), 에너지 `13.281J`, 제어 `p99 1.8163ms`
 
+### 4. Phase 5: 다중 운용 조건 · 강건 HOCBF · 3-DOF 이동 장애물 ([`docs/BENCHMARK-phase5-upgrades.md`](docs/BENCHMARK-phase5-upgrades.md), [`docs/ADR-004-phase5-robust-3d-and-multicondition.md`](docs/ADR-004-phase5-robust-3d-and-multicondition.md))
+- C-MAPSS `FD001~FD004`: K-Means(6) 군집 정규화로 `FD002` `TEST RMSE 15.2187 -> 11.0917`(`-4.127`), `PHM08 1105.76 -> 592.61` 개선. 통합 `ALL` 707개 엔진에서 `gbdt_blend_ensemble` `TEST RMSE 11.1538`, `R2 0.9298`, 통합 ONNX(`cmapss_all__catboost.onnx`) `max_abs_diff 0.000198`, `p99 0.1518ms`.
+- Sim-to-Real ±20% 동역학 섭동(명목 모델 분리, 5개 조건 × 30시드 = 150 에피소드): `sac_raw` 위반 `45.3%`(`196` 스텝) 대비 `sac_cbf_standard`(`d=0`) 성공 `99.3%` / 위반 `0.0%` / 최소 이격 `+0.0229m`, `sac_cbf_robust`(`d=0.5, +0.5cm`) 성공 `98.7%` / 위반 `0.0%` / 최소 이격 `+0.0367m`. `ppo_inloop_cbf`는 웜스타트 200k 미세조정으로 기존 `0.0%`에서 `42.7%`(위반 `0`건)로 회복.
+- 3-DOF 공간 로봇팔 + 이동 장애물(바닥 `z >= 0.08m`, 고정 시드 30개): `sac3d_raw` 위반 `76.7%`(`132` 스텝) 대비 `sac3d_cbf`(선정) 성공 `96.7%`(정상 `100.0%` / 열화 `93.3%`), 위반 `0.0%`(`0` 스텝), 에너지 `18.285J`, `p99 3.496ms`. 대시보드에 2D/3D 전환, 아이소메트릭 3D SVG 뷰어, 질량 변동 슬라이더, 강건 HOCBF 토글 추가.
+
 ## 실행 방법
 
 ```bash
@@ -80,12 +86,18 @@ uv pip install --python .venv/bin/python -e ".[ml,physics,dev]"
 # 4) Phase 3: MuJoCo PPO(400k)/SAC(120k) 학습 및 제어기 6종 평가
 .venv/bin/python -m physics.benchmark_controllers
 
-# 5) Phase 4: 프론트엔드 빌드 및 FastAPI 통합 서버 실행
+# 5) Phase 5: 다중 운용 조건·Sim-to-Real 강건성·3-DOF 이동 장애물 벤치마크
+.venv/bin/python -m ml.features.multi_cmapss
+.venv/bin/python -m ml.training.benchmark_cmapss_all
+.venv/bin/python -m physics.benchmark_robust_and_inloop
+.venv/bin/python -m physics.benchmark_3d
+
+# 6) Phase 4: 프론트엔드 빌드 및 FastAPI 통합 서버 실행
 npm --prefix frontend install
 npm --prefix frontend run build
 PYTHONPATH=backend:. .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8010
 
-# 6) 테스트 실행
+# 7) 테스트 실행
 PYTHONPATH=backend:. .venv/bin/pytest -v
 ```
 

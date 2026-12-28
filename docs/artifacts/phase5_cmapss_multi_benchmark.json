@@ -1,0 +1,398 @@
+{
+  "experiment": "factotwin-cmapss-multi-condition",
+  "active_sensor_count": 21,
+  "dropped_constant_sensors": [],
+  "feature_count_per_subset": 128,
+  "feature_count_unified": 132,
+  "fd002_regime_norm_ablation": {
+    "raw_best_model": "gbdt_blend_ensemble",
+    "raw_val_rmse": 15.8532,
+    "raw_test_rmse": 15.2187,
+    "raw_phm08": 1105.76,
+    "raw_models": [
+      {
+        "model": "lightgbm",
+        "val_rmse": 15.8949,
+        "test_rmse": 15.1734,
+        "test_mae": 11.2688,
+        "test_r2": 0.8751,
+        "test_nasa_score": 1090.68,
+        "train_time_sec": 9.23
+      },
+      {
+        "model": "xgboost",
+        "val_rmse": 16.0103,
+        "test_rmse": 15.6269,
+        "test_mae": 11.6741,
+        "test_r2": 0.8676,
+        "test_nasa_score": 1200.71,
+        "train_time_sec": 9.71
+      },
+      {
+        "model": "catboost",
+        "val_rmse": 16.2336,
+        "test_rmse": 15.788,
+        "test_mae": 12.021,
+        "test_r2": 0.8648,
+        "test_nasa_score": 1192.6,
+        "train_time_sec": 15.55
+      },
+      {
+        "model": "gbdt_blend_ensemble",
+        "val_rmse": 15.8532,
+        "test_rmse": 15.2187,
+        "test_mae": 11.3478,
+        "test_r2": 0.8744,
+        "test_nasa_score": 1105.76,
+        "train_time_sec": 0.0,
+        "blend_weights": {
+          "lightgbm": 0.65,
+          "xgboost": 0.25,
+          "catboost": 0.1
+        }
+      }
+    ],
+    "norm_best_model": "gbdt_blend_ensemble",
+    "norm_val_rmse": 12.0473,
+    "norm_test_rmse": 11.0917,
+    "norm_phm08": 592.61,
+    "test_rmse_gain": 4.127
+  },
+  "subsets": {
+    "FD001": {
+      "regimes": 1,
+      "train_rows": 16561,
+      "val_rows": 4070,
+      "test_engines": 100,
+      "best_model": "gbdt_blend_ensemble",
+      "blend_weights": {
+        "lightgbm": 0.55,
+        "xgboost": 0.0,
+        "catboost": 0.45
+      },
+      "models": [
+        {
+          "model": "lightgbm",
+          "val_rmse": 9.5905,
+          "test_rmse": 10.9502,
+          "test_mae": 7.8926,
+          "test_r2": 0.9253,
+          "test_nasa_score": 167.4,
+          "train_time_sec": 1.45
+        },
+        {
+          "model": "xgboost",
+          "val_rmse": 9.7054,
+          "test_rmse": 11.621,
+          "test_mae": 8.5084,
+          "test_r2": 0.9159,
+          "test_nasa_score": 188.75,
+          "train_time_sec": 2.81
+        },
+        {
+          "model": "catboost",
+          "val_rmse": 9.6189,
+          "test_rmse": 11.3271,
+          "test_mae": 8.0483,
+          "test_r2": 0.9201,
+          "test_nasa_score": 176.18,
+          "train_time_sec": 2.74
+        },
+        {
+          "model": "gbdt_blend_ensemble",
+          "val_rmse": 9.4649,
+          "test_rmse": 10.9709,
+          "test_mae": 7.8332,
+          "test_r2": 0.925,
+          "test_nasa_score": 166.88,
+          "train_time_sec": 0.0,
+          "blend_weights": {
+            "lightgbm": 0.55,
+            "xgboost": 0.0,
+            "catboost": 0.45
+          }
+        },
+        {
+          "model": "pytorch_1d_cnn_rul",
+          "in_channels": 43,
+          "val_rmse": 11.2183,
+          "test_rmse": 13.9987,
+          "test_mae": 10.3051,
+          "test_r2": 0.878,
+          "test_nasa_score": 264.84,
+          "train_time_sec": 118.95
+        }
+      ]
+    },
+    "FD002": {
+      "regimes": 6,
+      "train_rows": 43464,
+      "val_rows": 10295,
+      "test_engines": 259,
+      "best_model": "gbdt_blend_ensemble",
+      "blend_weights": {
+        "lightgbm": 0.1,
+        "xgboost": 0.3,
+        "catboost": 0.6
+      },
+      "models": [
+        {
+          "model": "lightgbm",
+          "val_rmse": 12.2618,
+          "test_rmse": 11.2989,
+          "test_mae": 7.8799,
+          "test_r2": 0.9308,
+          "test_nasa_score": 622.65,
+          "train_time_sec": 5.3
+        },
+        {
+          "model": "xgboost",
+          "val_rmse": 12.2059,
+          "test_rmse": 11.3666,
+          "test_mae": 7.9452,
+          "test_r2": 0.9299,
+          "test_nasa_score": 637.19,
+          "train_time_sec": 8.31
+        },
+        {
+          "model": "catboost",
+          "val_rmse": 12.099,
+          "test_rmse": 11.1489,
+          "test_mae": 7.7193,
+          "test_r2": 0.9326,
+          "test_nasa_score": 590.57,
+          "train_time_sec": 7.32
+        },
+        {
+          "model": "gbdt_blend_ensemble",
+          "val_rmse": 12.0473,
+          "test_rmse": 11.0917,
+          "test_mae": 7.6688,
+          "test_r2": 0.9333,
+          "test_nasa_score": 592.61,
+          "train_time_sec": 0.0,
+          "blend_weights": {
+            "lightgbm": 0.1,
+            "xgboost": 0.3,
+            "catboost": 0.6
+          }
+        },
+        {
+          "model": "pytorch_1d_cnn_rul",
+          "in_channels": 43,
+          "val_rmse": 13.6864,
+          "test_rmse": 13.2199,
+          "test_mae": 9.6583,
+          "test_r2": 0.9052,
+          "test_nasa_score": 667.48,
+          "train_time_sec": 185.44
+        }
+      ]
+    },
+    "FD003": {
+      "regimes": 1,
+      "train_rows": 20012,
+      "val_rows": 4708,
+      "test_engines": 100,
+      "best_model": "gbdt_blend_ensemble",
+      "blend_weights": {
+        "lightgbm": 0.25,
+        "xgboost": 0.0,
+        "catboost": 0.75
+      },
+      "models": [
+        {
+          "model": "lightgbm",
+          "val_rmse": 8.209,
+          "test_rmse": 10.8508,
+          "test_mae": 7.6692,
+          "test_r2": 0.9232,
+          "test_nasa_score": 232.64,
+          "train_time_sec": 1.93
+        },
+        {
+          "model": "xgboost",
+          "val_rmse": 8.4662,
+          "test_rmse": 11.2689,
+          "test_mae": 7.9326,
+          "test_r2": 0.9172,
+          "test_nasa_score": 221.15,
+          "train_time_sec": 3.06
+        },
+        {
+          "model": "catboost",
+          "val_rmse": 7.8981,
+          "test_rmse": 10.3829,
+          "test_mae": 7.4806,
+          "test_r2": 0.9297,
+          "test_nasa_score": 198.41,
+          "train_time_sec": 5.04
+        },
+        {
+          "model": "gbdt_blend_ensemble",
+          "val_rmse": 7.854,
+          "test_rmse": 10.3033,
+          "test_mae": 7.3136,
+          "test_r2": 0.9308,
+          "test_nasa_score": 198.72,
+          "train_time_sec": 0.0,
+          "blend_weights": {
+            "lightgbm": 0.25,
+            "xgboost": 0.0,
+            "catboost": 0.75
+          }
+        }
+      ]
+    },
+    "FD004": {
+      "regimes": 6,
+      "train_rows": 49294,
+      "val_rows": 11955,
+      "test_engines": 248,
+      "best_model": "gbdt_blend_ensemble",
+      "blend_weights": {
+        "lightgbm": 0.1,
+        "xgboost": 0.0,
+        "catboost": 0.9
+      },
+      "models": [
+        {
+          "model": "lightgbm",
+          "val_rmse": 13.913,
+          "test_rmse": 11.9097,
+          "test_mae": 7.9706,
+          "test_r2": 0.9232,
+          "test_nasa_score": 633.35,
+          "train_time_sec": 4.05
+        },
+        {
+          "model": "xgboost",
+          "val_rmse": 13.994,
+          "test_rmse": 12.1508,
+          "test_mae": 8.2019,
+          "test_r2": 0.9201,
+          "test_nasa_score": 646.68,
+          "train_time_sec": 4.72
+        },
+        {
+          "model": "catboost",
+          "val_rmse": 13.5456,
+          "test_rmse": 11.9283,
+          "test_mae": 7.8804,
+          "test_r2": 0.923,
+          "test_nasa_score": 727.16,
+          "train_time_sec": 10.16
+        },
+        {
+          "model": "gbdt_blend_ensemble",
+          "val_rmse": 13.5385,
+          "test_rmse": 11.8859,
+          "test_mae": 7.8606,
+          "test_r2": 0.9235,
+          "test_nasa_score": 711.61,
+          "train_time_sec": 0.0,
+          "blend_weights": {
+            "lightgbm": 0.1,
+            "xgboost": 0.0,
+            "catboost": 0.9
+          }
+        }
+      ]
+    }
+  },
+  "unified_all": {
+    "train_rows": 129331,
+    "val_rows": 31028,
+    "test_engines": 707,
+    "best_overall_model": "gbdt_blend_ensemble",
+    "best_gbdt_model": "catboost",
+    "blend_weights": {
+      "lightgbm": 0.05,
+      "xgboost": 0.2,
+      "catboost": 0.75
+    },
+    "models": [
+      {
+        "model": "lightgbm",
+        "val_rmse": 11.5316,
+        "test_rmse": 11.3647,
+        "test_mae": 7.8986,
+        "test_r2": 0.9271,
+        "test_nasa_score": 1706.62,
+        "train_time_sec": 8.08
+      },
+      {
+        "model": "xgboost",
+        "val_rmse": 11.4837,
+        "test_rmse": 11.3123,
+        "test_mae": 7.794,
+        "test_r2": 0.9278,
+        "test_nasa_score": 1724.38,
+        "train_time_sec": 16.01
+      },
+      {
+        "model": "catboost",
+        "val_rmse": 11.2995,
+        "test_rmse": 11.2066,
+        "test_mae": 7.6505,
+        "test_r2": 0.9291,
+        "test_nasa_score": 1711.11,
+        "train_time_sec": 20.36
+      },
+      {
+        "model": "gbdt_blend_ensemble",
+        "val_rmse": 11.2748,
+        "test_rmse": 11.1538,
+        "test_mae": 7.616,
+        "test_r2": 0.9298,
+        "test_nasa_score": 1687.84,
+        "train_time_sec": 0.0,
+        "blend_weights": {
+          "lightgbm": 0.05,
+          "xgboost": 0.2,
+          "catboost": 0.75
+        }
+      }
+    ],
+    "per_subset_breakdown": {
+      "FD001": {
+        "test_engines": 100,
+        "test_rmse": 11.1189,
+        "test_mae": 8.0334,
+        "test_r2": 0.923,
+        "test_nasa_score": 201.53
+      },
+      "FD002": {
+        "test_engines": 259,
+        "test_rmse": 10.9899,
+        "test_mae": 7.6294,
+        "test_r2": 0.9345,
+        "test_nasa_score": 589.04
+      },
+      "FD003": {
+        "test_engines": 100,
+        "test_rmse": 10.3611,
+        "test_mae": 7.4227,
+        "test_r2": 0.93,
+        "test_nasa_score": 205.46
+      },
+      "FD004": {
+        "test_engines": 248,
+        "test_rmse": 11.6356,
+        "test_mae": 7.5115,
+        "test_r2": 0.9267,
+        "test_nasa_score": 691.82
+      }
+    },
+    "onnx_serving": {
+      "model_name": "catboost",
+      "onnx_file": "models/cmapss_all__catboost.onnx",
+      "onnx_size_kb": 7386.04,
+      "max_abs_diff_vs_native": 0.000198,
+      "parity_passed": true,
+      "single_p50_ms": 0.0757,
+      "single_p99_ms": 0.1518
+    }
+  },
+  "total_time_sec": 443.22
+}
