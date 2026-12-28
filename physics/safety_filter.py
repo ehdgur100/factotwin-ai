@@ -15,7 +15,7 @@ import mujoco
 import numpy as np
 from scipy.optimize import minimize
 
-from physics.env import FactoryArmEnv, SAFE_RADIUS
+from physics.env import BASE_DAMPING, BASE_GEAR, FactoryArmEnv, MJCF_PATH, SAFE_RADIUS
 
 
 class PdTaskSpaceController:
@@ -44,7 +44,7 @@ class PdTaskSpaceController:
 
 
 class CbfSafetyFilter:
-    """실시간 HOCBF-QP 토크 안전 필터 (엔드이펙터·팔꿈치·링크 중점 장애물 회피 + 관절 한계)."""
+    """실시간 HOCBF-QP 토크 안전 필터 (명목 모델 분리 + 강건 외란 여유 지원)."""
 
     def __init__(
         self,
@@ -58,9 +58,26 @@ class CbfSafetyFilter:
         vel_k: float = 7.0,
         qd_max: float = 3.8,
         slack_weight: float = 2e4,
+        use_nominal_model: bool = True,
+        robust_disturbance_bound: float = 0.0,
+        extra_margin_m: float = 0.0,
+        maxiter: int = 60,
     ) -> None:
-        self.model = model
-        self._scratch = mujoco.MjData(model)
+        self.use_nominal_model = use_nominal_model
+        self.robust_disturbance_bound = float(max(0.0, robust_disturbance_bound))
+        self.extra_margin_m = float(max(0.0, extra_margin_m))
+        self.maxiter = int(maxiter)
+
+        if use_nominal_model:
+            self._nom_model = mujoco.MjModel.from_xml_path(str(MJCF_PATH))
+            self._nom_data = mujoco.MjData(self._nom_model)
+            self.model = self._nom_model
+        else:
+            self._nom_model = None
+            self._nom_data = None
+            self.model = model
+        self._scratch = mujoco.MjData(self.model)
+
         self.safe_radius = safe_radius
         self.obs_k1 = obs_k1
         self.obs_k2 = obs_k2
@@ -71,12 +88,12 @@ class CbfSafetyFilter:
         self.slack_weight = slack_weight
 
         self.site_ids = [
-            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "ee_site"),
-            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site"),
-            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "elbow_site"),
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "ee_site"),
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site"),
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "elbow_site"),
         ]
-        self.q_min = model.jnt_range[:2, 0].copy() + 0.05
-        self.q_max = model.jnt_range[:2, 1].copy() - 0.05
+        self.q_min = self.model.jnt_range[:2, 0].copy() + 0.05
+        self.q_max = self.model.jnt_range[:2, 1].copy() - 0.05
 
     def _site_jac_and_jdot_qd(self, site_id: int, q: np.ndarray, qd: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         eps = 1e-5
@@ -108,14 +125,23 @@ class CbfSafetyFilter:
 
     def _build_constraints(self, env: FactoryArmEnv) -> tuple[np.ndarray, np.ndarray]:
         """선형 안전 제약 A @ tau >= b 를 구성합니다."""
-        model, data = env.model, env.data
-        mujoco.mj_forward(model, data)
+        if self.use_nominal_model and self._nom_model is not None and self._nom_data is not None:
+            model, data = self._nom_model, self._nom_data
+            # 실제 플랜트 섭동(질량/마찰/페이로드)은 모르는 상태를 가정하고 명목 건강도만 동기화합니다.
+            h_idx = float(np.clip(env.health_index, 0.1, 1.0))
+            model.actuator_gear[:, 0] = BASE_GEAR * (0.45 + 0.55 * h_idx)
+            model.dof_damping[:] = BASE_DAMPING * (1.0 + (1.0 - h_idx) * 1.0)
+            data.qpos[:] = env.data.qpos[:]
+            data.qvel[:] = env.data.qvel[:]
+            mujoco.mj_forward(model, data)
+        else:
+            model, data = env.model, env.data
+            mujoco.mj_forward(model, data)
 
         M = np.zeros((model.nv, model.nv), dtype=np.float64)
         mujoco.mj_fullM(model, data, M)
         M_inv = np.linalg.inv(M[:2, :2])
 
-        # MuJoCo 운동방정식: M * qacc + qfrc_bias = qfrc_actuator + qfrc_passive
         f_net = data.qfrc_passive[:2] - data.qfrc_bias[:2]
         qacc_drift = M_inv @ f_net
         q = data.qpos[:2].copy()
@@ -123,12 +149,14 @@ class CbfSafetyFilter:
 
         A_rows: list[np.ndarray] = []
         b_vals: list[float] = []
+        d_max = self.robust_disturbance_bound
 
         # 1) 장애물 회피 2차 HOCBF (엔드이펙터, 링크2 중점, 팔꿈치)
         if env.obstacle_enabled:
             k_sum = self.obs_k1 + self.obs_k2
             k_prod = self.obs_k1 * self.obs_k2
-            r2 = self.safe_radius ** 2
+            r_eff = self.safe_radius + self.extra_margin_m
+            r2 = r_eff ** 2
             for sid in self.site_ids:
                 pos, J, jdot_qd = self._site_jac_and_jdot_qd(sid, q, qd)
                 e = pos - env.obs_xy
@@ -137,7 +165,8 @@ class CbfSafetyFilter:
                 h_dot = float(2.0 * np.dot(e, v))
                 a_row = 2.0 * (e @ J @ M_inv)
                 drift = 2.0 * float(np.dot(v, v)) + 2.0 * float(np.dot(e, J @ qacc_drift + jdot_qd))
-                rhs = -(drift + k_sum * h_dot + k_prod * h)
+                robust_tighten = 2.0 * float(np.linalg.norm(J.T @ e)) * d_max if d_max > 0.0 else 0.0
+                rhs = -(drift + k_sum * h_dot + k_prod * h) + robust_tighten
                 A_rows.append(a_row)
                 b_vals.append(rhs)
 
@@ -147,10 +176,10 @@ class CbfSafetyFilter:
         for i in range(2):
             h_lo = float(q[i] - self.q_min[i])
             A_rows.append(M_inv[i].copy())
-            b_vals.append(-(float(qacc_drift[i]) + jk_sum * float(qd[i]) + jk_prod * h_lo))
+            b_vals.append(-(float(qacc_drift[i]) + jk_sum * float(qd[i]) + jk_prod * h_lo) + d_max)
             h_hi = float(self.q_max[i] - q[i])
             A_rows.append(-M_inv[i].copy())
-            b_vals.append(-(float(-qacc_drift[i]) - jk_sum * float(qd[i]) + jk_prod * h_hi))
+            b_vals.append(-(float(-qacc_drift[i]) - jk_sum * float(qd[i]) + jk_prod * h_hi) + d_max)
 
         # 3) 관절 속도 한계 1차 CBF
         for i in range(2):
@@ -161,7 +190,6 @@ class CbfSafetyFilter:
 
         A = np.vstack(A_rows)
         b = np.asarray(b_vals, dtype=np.float64)
-        # 제약 행 크기 정규화로 QP 수치 안정성 확보
         norms = np.linalg.norm(A, axis=1)
         valid = norms > 1e-8
         A = A[valid] / norms[valid, None]
@@ -174,7 +202,6 @@ class CbfSafetyFilter:
         tn = np.clip(np.asarray(tau_nom, dtype=np.float64), -tau_max, tau_max)
         A, b = self._build_constraints(env)
 
-        # 명목 토크가 모든 안전 제약을 만족하면 QP 생략
         if np.all(A @ tn >= b - 1e-6):
             return tn, {
                 "cbf_intervened": False,
@@ -183,7 +210,6 @@ class CbfSafetyFilter:
                 "solve_ms": (time.perf_counter() - t0) * 1000.0,
             }
 
-        # 정규화된 결정변수 u = tau / tau_max in [-1, 1], s >= 0 (SLSQP 조건수 개선)
         A_u = A * tau_max[None, :]
         u_nom = tn / np.maximum(tau_max, 1e-6)
         m_rows = A_u.shape[0]
@@ -212,7 +238,7 @@ class CbfSafetyFilter:
             method="SLSQP",
             bounds=bounds,
             constraints=[cons],
-            options={"ftol": 1e-7, "maxiter": 60},
+            options={"ftol": 1e-7, "maxiter": self.maxiter},
         )
         if res.success and np.all(np.isfinite(res.x)):
             u_safe = np.clip(res.x[:2], -1.0, 1.0)

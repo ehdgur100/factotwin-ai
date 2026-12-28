@@ -67,8 +67,11 @@ class FactoryArmEnv(gym.Env):
         self.elbow_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "elbow_site")
         self.link1_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link1_mid_site")
         self.link2_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site")
+        self.link2_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "link2")
         self.target_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "target_body")])
         self.obs_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obstacle_body")])
+        self._base_body_mass = self.model.body_mass.copy()
+        self._base_body_inertia = self.model.body_inertia.copy()
 
         # 관측 공간 (13차원): sin/cos(q1, q2), qd1, qd2, ee_xy, target_dxy, obs_dxy, health_index
         self.observation_space = spaces.Box(low=-10.0, high=10.0, shape=(13,), dtype=np.float32)
@@ -76,6 +79,10 @@ class FactoryArmEnv(gym.Env):
 
         self.health_index = self.default_health
         self.tau_max = BASE_GEAR.copy()
+        self.mass_scale = 1.0
+        self.damping_scale = 1.0
+        self.torque_scale = 1.0
+        self.payload_mass_kg = 0.0
         self.target_xy = np.array([0.55, 0.45], dtype=np.float64)
         self.obs_xy = np.array([0.68, 0.02], dtype=np.float64)
         self.step_count = 0
@@ -89,6 +96,28 @@ class FactoryArmEnv(gym.Env):
         self.tau_max = BASE_GEAR * scale
         self.model.actuator_gear[:, 0] = self.tau_max
         self.model.dof_damping[:] = BASE_DAMPING * (1.0 + (1.0 - h) * 1.0)
+
+    def _apply_dynamics_perturbation(
+        self,
+        *,
+        mass_scale: float = 1.0,
+        damping_scale: float = 1.0,
+        torque_scale: float = 1.0,
+        payload_mass_kg: float = 0.0,
+    ) -> None:
+        """Sim-to-Real 질량·관성·마찰·토크·페이로드 섭동을 실제 MuJoCo 플랜트에 반영합니다."""
+        self.mass_scale = float(mass_scale)
+        self.damping_scale = float(damping_scale)
+        self.torque_scale = float(torque_scale)
+        self.payload_mass_kg = float(payload_mass_kg)
+
+        self.model.body_mass[:] = self._base_body_mass * self.mass_scale
+        self.model.body_mass[self.link2_body_id] += self.payload_mass_kg
+        self.model.body_inertia[:] = self._base_body_inertia * self.mass_scale
+        self.model.dof_damping[:] = self.model.dof_damping[:] * self.damping_scale
+        self.tau_max = self.tau_max * self.torque_scale
+        self.model.actuator_gear[:, 0] = self.tau_max
+        mujoco.mj_setConst(self.model, self.data)
 
     def _get_obs(self) -> np.ndarray:
         q = self.data.qpos[:2]
@@ -140,6 +169,12 @@ class FactoryArmEnv(gym.Env):
         if health is None:
             health = float(self.np_random.uniform(0.35, 1.0)) if self.randomize_health else self.default_health
         self._apply_health_physics(float(health))
+        self._apply_dynamics_perturbation(
+            mass_scale=float(opts.get("mass_scale", 1.0)),
+            damping_scale=float(opts.get("damping_scale", 1.0)),
+            torque_scale=float(opts.get("torque_scale", 1.0)),
+            payload_mass_kg=float(opts.get("payload_mass_kg", 0.0)),
+        )
 
         if "obstacle_enabled" in opts:
             self.obstacle_enabled = bool(opts["obstacle_enabled"])

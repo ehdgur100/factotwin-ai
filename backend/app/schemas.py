@@ -48,8 +48,18 @@ ControllerName = Literal[
     "pd_ik_cbf",
     "ppo_raw",
     "ppo_cbf",
+    "ppo_inloop_cbf",
     "sac_raw",
     "sac_cbf",
+]
+
+Controller3DName = Literal[
+    "pd3d_raw",
+    "pd3d_cbf",
+    "ppo3d_raw",
+    "ppo3d_cbf",
+    "sac3d_raw",
+    "sac3d_cbf",
 ]
 
 
@@ -58,3 +68,16 @@ class TwinSimulateIn(BaseModel):
     seed: int = Field(default=1003, ge=0, le=100_000)
     health_index: float = Field(default=1.0, ge=0.2, le=1.0)
     obstacle_enabled: bool = True
+    mass_scale: float = Field(default=1.0, ge=0.7, le=1.3)
+    damping_scale: float = Field(default=1.0, ge=0.7, le=1.3)
+    robust_cbf: bool = False
+
+
+class Twin3DSimulateIn(BaseModel):
+    controller: Controller3DName = "sac3d_cbf"
+    seed: int = Field(default=3003, ge=0, le=100_000)
+    health_index: float = Field(default=1.0, ge=0.2, le=1.0)
+    obstacle_enabled: bool = True
+    moving_obstacle: bool = True
+    mass_scale: float = Field(default=1.0, ge=0.7, le=1.3)
+    robust_cbf: bool = False

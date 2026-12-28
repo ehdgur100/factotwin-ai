@@ -8,7 +8,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.config import ARTIFACTS_DIR
-from app.schemas import FailurePredictIn, FailurePredictOut, RulPredictIn, RulPredictOut, TwinSimulateIn
+from app.schemas import (
+    FailurePredictIn,
+    FailurePredictOut,
+    RulPredictIn,
+    RulPredictOut,
+    Twin3DSimulateIn,
+    TwinSimulateIn,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -81,6 +88,22 @@ def simulate_twin(body: TwinSimulateIn, request: Request) -> dict[str, Any]:
         seed=body.seed,
         health_index=body.health_index,
         obstacle_enabled=body.obstacle_enabled,
+        mass_scale=body.mass_scale,
+        damping_scale=body.damping_scale,
+        robust_cbf=body.robust_cbf,
+    )
+
+
+@router.post("/twin/simulate-3d")
+def simulate_twin_3d(body: Twin3DSimulateIn, request: Request) -> dict[str, Any]:
+    return request.app.state.twin_service.simulate_3d(
+        controller=body.controller,
+        seed=body.seed,
+        health_index=body.health_index,
+        obstacle_enabled=body.obstacle_enabled,
+        moving_obstacle=body.moving_obstacle,
+        mass_scale=body.mass_scale,
+        robust_cbf=body.robust_cbf,
     )
 
 
@@ -92,6 +115,9 @@ def get_benchmarks(request: Request) -> dict[str, Any]:
         "phase2_serving": _load_json("phase2_serving_benchmark.json"),
         "phase2_explain_drift": _load_json("phase2_explain_and_drift.json"),
         "phase3_physical_ai": _load_json("phase3_physical_ai_benchmark.json"),
+        "phase5_cmapss_multi": _load_json("phase5_cmapss_multi_benchmark.json"),
+        "phase5_robustness": _load_json("phase5_robustness_benchmark.json"),
+        "phase5_3d_moving": _load_json("phase5_3d_moving_benchmark.json"),
         "runtime": {
             "pdm": request.app.state.pdm_service.status(),
             "twin": request.app.state.twin_service.status(),
