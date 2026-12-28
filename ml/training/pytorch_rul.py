@@ -60,16 +60,16 @@ class _ResidualConvBlock(nn.Module):
 class TemporalCNN1DNet(nn.Module):
     """센서 시계열(B, C, T)을 입력받아 잔여 수명(RUL)을 예측하는 팽창 잔차 TCN + 어텐션 풀링."""
 
-    def __init__(self, in_channels: int, hidden: int = 64) -> None:
+    def __init__(self, in_channels: int, hidden: int = 64, dropout: float = 0.10) -> None:
         super().__init__()
         self.stem = nn.Sequential(
             nn.Conv1d(in_channels, hidden, kernel_size=5, padding=2),
             nn.BatchNorm1d(hidden),
             nn.SiLU(),
         )
-        self.block1 = _ResidualConvBlock(hidden, dilation=1, dropout=0.10)
-        self.block2 = _ResidualConvBlock(hidden, dilation=2, dropout=0.10)
-        self.block3 = _ResidualConvBlock(hidden, dilation=4, dropout=0.10)
+        self.block1 = _ResidualConvBlock(hidden, dilation=1, dropout=dropout)
+        self.block2 = _ResidualConvBlock(hidden, dilation=2, dropout=dropout)
+        self.block3 = _ResidualConvBlock(hidden, dilation=4, dropout=dropout)
         self.attn = nn.Sequential(
             nn.Conv1d(hidden, max(16, hidden // 2), kernel_size=1),
             nn.SiLU(),
@@ -79,7 +79,7 @@ class TemporalCNN1DNet(nn.Module):
         self.head = nn.Sequential(
             nn.Linear(hidden * 3, 64),
             nn.SiLU(),
-            nn.Dropout(0.15),
+            nn.Dropout(min(0.4, dropout + 0.05)),
             nn.Linear(64, 1),
         )
 
@@ -99,6 +99,7 @@ class PyTorchRulCNN:
         in_channels: int,
         *,
         hidden: int = 64,
+        dropout: float = 0.10,
         epochs: int = 45,
         batch_size: int = 128,
         lr: float = 1.5e-3,
@@ -109,6 +110,7 @@ class PyTorchRulCNN:
     ) -> None:
         self.in_channels = in_channels
         self.hidden = hidden
+        self.dropout = dropout
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
@@ -118,7 +120,7 @@ class PyTorchRulCNN:
         self.device = torch.device(device)
         torch.manual_seed(seed)
         np.random.seed(seed)
-        self.net = TemporalCNN1DNet(in_channels, hidden=hidden).to(self.device)
+        self.net = TemporalCNN1DNet(in_channels, hidden=hidden, dropout=dropout).to(self.device)
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
 

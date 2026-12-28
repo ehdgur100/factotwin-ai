@@ -1,0 +1,483 @@
+{
+  "experiment": "factotwin-scania-aps-5fold",
+  "dataset": {
+    "source": "UCI 421 APS Failure at Scania Trucks",
+    "train_rows": 60000,
+    "train_pos": 1000,
+    "train_pos_pct": 1.667,
+    "test_rows": 16000,
+    "test_pos": 375,
+    "test_pos_pct": 2.344,
+    "sensor_count_raw": 170,
+    "feature_count_used": 199,
+    "dropped_cols": [
+      "cd_000"
+    ],
+    "missing_summary": {
+      "train_overall_missing_pct": 8.33,
+      "test_overall_missing_pct": 8.41,
+      "cols_over_50pct_missing": 8
+    }
+  },
+  "cost_matrix": {
+    "fp_cost": 10.0,
+    "fn_cost": 500.0,
+    "bayes_threshold": 0.01961
+  },
+  "best_overall_model": "calibrated_gbdt_pt_blend",
+  "best_gbdt_model": "lightgbm",
+  "models": [
+    {
+      "model": "logistic_regression",
+      "oof_pr_auc": 0.7666,
+      "calibrator_method": "beta",
+      "threshold_cost": 0.022274,
+      "threshold_f1": 0.252023,
+      "raw_test": {
+        "pr_auc": 0.8279,
+        "roc_auc": 0.98931,
+        "recall_at_fpr_1pct": 0.85867,
+        "f1": 0.75741,
+        "brier": 0.025142,
+        "ece": 0.04666,
+        "scania_cost": 15320,
+        "bayes_thr_cost": 39670,
+        "bayes_fp": 3867,
+        "bayes_fn": 2,
+        "confusion_matrix": {
+          "tn": 14993,
+          "fp": 632,
+          "fn": 18,
+          "tp": 357
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.8279,
+        "roc_auc": 0.98931,
+        "recall_at_fpr_1pct": 0.85867,
+        "f1": 0.75843,
+        "brier": 0.008733,
+        "ece": 0.004176,
+        "scania_cost": 15280,
+        "bayes_thr_cost": 14440,
+        "bayes_fp": 694,
+        "bayes_fn": 15,
+        "confusion_matrix": {
+          "tn": 14997,
+          "fp": 628,
+          "fn": 18,
+          "tp": 357
+        }
+      },
+      "calibration_candidates_oof": {
+        "raw": {
+          "oof_brier": 0.028105,
+          "oof_ece": 0.048827,
+          "oof_cost": 54930,
+          "threshold_cost": 0.38038
+        },
+        "platt": {
+          "oof_brier": 0.006978,
+          "oof_ece": 0.001659,
+          "oof_cost": 54820,
+          "threshold_cost": 0.016868
+        },
+        "beta": {
+          "oof_brier": 0.006971,
+          "oof_ece": 0.001234,
+          "oof_cost": 55170,
+          "threshold_cost": 0.022274
+        },
+        "isotonic": {
+          "oof_brier": 0.007008,
+          "oof_ece": 0.000912,
+          "oof_cost": 56230,
+          "threshold_cost": 0.012137
+        }
+      },
+      "train_time_sec": 26.56
+    },
+    {
+      "model": "lightgbm",
+      "oof_pr_auc": 0.89861,
+      "calibrator_method": "beta",
+      "threshold_cost": 0.024301,
+      "threshold_f1": 0.491923,
+      "raw_test": {
+        "pr_auc": 0.93326,
+        "roc_auc": 0.99666,
+        "recall_at_fpr_1pct": 0.92533,
+        "f1": 0.86571,
+        "brier": 0.005056,
+        "ece": 0.003661,
+        "scania_cost": 10430,
+        "bayes_thr_cost": 10470,
+        "bayes_fp": 297,
+        "bayes_fn": 15,
+        "confusion_matrix": {
+          "tn": 15282,
+          "fp": 343,
+          "fn": 14,
+          "tp": 361
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.93326,
+        "roc_auc": 0.99666,
+        "recall_at_fpr_1pct": 0.92533,
+        "f1": 0.86571,
+        "brier": 0.004797,
+        "ece": 0.002021,
+        "scania_cost": 10470,
+        "bayes_thr_cost": 10370,
+        "bayes_fp": 387,
+        "bayes_fn": 13,
+        "confusion_matrix": {
+          "tn": 15278,
+          "fp": 347,
+          "fn": 14,
+          "tp": 361
+        }
+      },
+      "calibration_candidates_oof": {
+        "raw": {
+          "oof_brier": 0.004307,
+          "oof_ece": 0.001905,
+          "oof_cost": 34030,
+          "threshold_cost": 0.015516
+        },
+        "platt": {
+          "oof_brier": 0.004277,
+          "oof_ece": 0.00084,
+          "oof_cost": 34250,
+          "threshold_cost": 0.024977
+        },
+        "beta": {
+          "oof_brier": 0.004265,
+          "oof_ece": 0.000795,
+          "oof_cost": 34200,
+          "threshold_cost": 0.024301
+        },
+        "isotonic": {
+          "oof_brier": 0.004256,
+          "oof_ece": 0.000575,
+          "oof_cost": 34440,
+          "threshold_cost": 0.018219
+        }
+      },
+      "train_time_sec": 29.65
+    },
+    {
+      "model": "xgboost",
+      "oof_pr_auc": 0.89563,
+      "calibrator_method": "beta",
+      "threshold_cost": 0.017543,
+      "threshold_f1": 0.479127,
+      "raw_test": {
+        "pr_auc": 0.93215,
+        "roc_auc": 0.99685,
+        "recall_at_fpr_1pct": 0.92,
+        "f1": 0.8592,
+        "brier": 0.005099,
+        "ece": 0.003326,
+        "scania_cost": 9530,
+        "bayes_thr_cost": 10490,
+        "bayes_fp": 349,
+        "bayes_fn": 14,
+        "confusion_matrix": {
+          "tn": 15222,
+          "fp": 403,
+          "fn": 11,
+          "tp": 364
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.93215,
+        "roc_auc": 0.99685,
+        "recall_at_fpr_1pct": 0.92,
+        "f1": 0.8592,
+        "brier": 0.004907,
+        "ece": 0.002101,
+        "scania_cost": 9600,
+        "bayes_thr_cost": 9400,
+        "bayes_fp": 390,
+        "bayes_fn": 11,
+        "confusion_matrix": {
+          "tn": 15215,
+          "fp": 410,
+          "fn": 11,
+          "tp": 364
+        }
+      },
+      "calibration_candidates_oof": {
+        "raw": {
+          "oof_brier": 0.004355,
+          "oof_ece": 0.00121,
+          "oof_cost": 35470,
+          "threshold_cost": 0.014164
+        },
+        "platt": {
+          "oof_brier": 0.004334,
+          "oof_ece": 0.000711,
+          "oof_cost": 35540,
+          "threshold_cost": 0.017543
+        },
+        "beta": {
+          "oof_brier": 0.004331,
+          "oof_ece": 0.000384,
+          "oof_cost": 35570,
+          "threshold_cost": 0.017543
+        },
+        "isotonic": {
+          "oof_brier": 0.004393,
+          "oof_ece": 0.001028,
+          "oof_cost": 35610,
+          "threshold_cost": 0.018219
+        }
+      },
+      "train_time_sec": 65.19
+    },
+    {
+      "model": "catboost",
+      "oof_pr_auc": 0.88175,
+      "calibrator_method": "beta",
+      "threshold_cost": 0.019571,
+      "threshold_f1": 0.494045,
+      "raw_test": {
+        "pr_auc": 0.92589,
+        "roc_auc": 0.99699,
+        "recall_at_fpr_1pct": 0.92,
+        "f1": 0.85551,
+        "brier": 0.005367,
+        "ece": 0.003133,
+        "scania_cost": 9220,
+        "bayes_thr_cost": 9670,
+        "bayes_fp": 367,
+        "bayes_fn": 12,
+        "confusion_matrix": {
+          "tn": 15153,
+          "fp": 472,
+          "fn": 9,
+          "tp": 366
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.92589,
+        "roc_auc": 0.99699,
+        "recall_at_fpr_1pct": 0.92,
+        "f1": 0.85551,
+        "brier": 0.005137,
+        "ece": 0.001672,
+        "scania_cost": 9870,
+        "bayes_thr_cost": 9870,
+        "bayes_fp": 437,
+        "bayes_fn": 11,
+        "confusion_matrix": {
+          "tn": 15188,
+          "fp": 437,
+          "fn": 11,
+          "tp": 364
+        }
+      },
+      "calibration_candidates_oof": {
+        "raw": {
+          "oof_brier": 0.004624,
+          "oof_ece": 0.001299,
+          "oof_cost": 40900,
+          "threshold_cost": 0.014164
+        },
+        "platt": {
+          "oof_brier": 0.004588,
+          "oof_ece": 0.000572,
+          "oof_cost": 41360,
+          "threshold_cost": 0.019571
+        },
+        "beta": {
+          "oof_brier": 0.004591,
+          "oof_ece": 0.000503,
+          "oof_cost": 41350,
+          "threshold_cost": 0.019571
+        },
+        "isotonic": {
+          "oof_brier": 0.004631,
+          "oof_ece": 0.000985,
+          "oof_cost": 41930,
+          "threshold_cost": 0.01484
+        }
+      },
+      "train_time_sec": 118.22
+    },
+    {
+      "model": "pytorch_tabular_resnet",
+      "oof_pr_auc": 0.80662,
+      "calibrator_method": "beta",
+      "threshold_cost": 0.016192,
+      "threshold_f1": 0.488542,
+      "raw_test": {
+        "pr_auc": 0.87626,
+        "roc_auc": 0.9896,
+        "recall_at_fpr_1pct": 0.88,
+        "f1": 0.77361,
+        "brier": 0.008933,
+        "ece": 0.008664,
+        "scania_cost": 13390,
+        "bayes_thr_cost": 14820,
+        "bayes_fp": 632,
+        "bayes_fn": 17,
+        "confusion_matrix": {
+          "tn": 15136,
+          "fp": 489,
+          "fn": 17,
+          "tp": 358
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.87626,
+        "roc_auc": 0.9896,
+        "recall_at_fpr_1pct": 0.88,
+        "f1": 0.77594,
+        "brier": 0.007148,
+        "ece": 0.003798,
+        "scania_cost": 14160,
+        "bayes_thr_cost": 13390,
+        "bayes_fp": 489,
+        "bayes_fn": 17,
+        "confusion_matrix": {
+          "tn": 15059,
+          "fp": 566,
+          "fn": 17,
+          "tp": 358
+        }
+      },
+      "calibration_candidates_oof": {
+        "raw": {
+          "oof_brier": 0.009986,
+          "oof_ece": 0.010374,
+          "oof_cost": 59050,
+          "threshold_cost": 0.03579
+        },
+        "platt": {
+          "oof_brier": 0.006183,
+          "oof_ece": 0.001962,
+          "oof_cost": 58920,
+          "threshold_cost": 0.018219
+        },
+        "beta": {
+          "oof_brier": 0.006129,
+          "oof_ece": 0.00114,
+          "oof_cost": 59120,
+          "threshold_cost": 0.016192
+        },
+        "isotonic": {
+          "oof_brier": 0.006133,
+          "oof_ece": 0.000986,
+          "oof_cost": 59670,
+          "threshold_cost": 0.025653
+        }
+      },
+      "train_time_sec": 94.09
+    },
+    {
+      "model": "calibrated_gbdt_pt_blend",
+      "oof_pr_auc": 0.89958,
+      "calibrator_method": "ensemble",
+      "blend_weights": {
+        "lightgbm": 0.45,
+        "xgboost": 0.3,
+        "catboost": 0.25,
+        "pytorch_tabular_resnet": 0.0
+      },
+      "threshold_cost": 0.033087,
+      "threshold_f1": 0.485102,
+      "raw_test": {
+        "pr_auc": 0.9344,
+        "roc_auc": 0.9971,
+        "recall_at_fpr_1pct": 0.93067,
+        "f1": 0.8637,
+        "brier": 0.004812,
+        "ece": 0.002128,
+        "scania_cost": 9930,
+        "bayes_thr_cost": 9990,
+        "bayes_fp": 399,
+        "bayes_fn": 12,
+        "confusion_matrix": {
+          "tn": 15332,
+          "fp": 293,
+          "fn": 14,
+          "tp": 361
+        }
+      },
+      "calibrated_test": {
+        "pr_auc": 0.9344,
+        "roc_auc": 0.9971,
+        "recall_at_fpr_1pct": 0.93067,
+        "f1": 0.8637,
+        "brier": 0.004812,
+        "ece": 0.002128,
+        "scania_cost": 9930,
+        "bayes_thr_cost": 9990,
+        "bayes_fp": 399,
+        "bayes_fn": 12,
+        "confusion_matrix": {
+          "tn": 15332,
+          "fp": 293,
+          "fn": 14,
+          "tp": 361
+        }
+      },
+      "train_time_sec": 0.0
+    }
+  ],
+  "global_top_10_shap": [
+    {
+      "feature": "aa_000",
+      "mean_abs_shap": 0.37279
+    },
+    {
+      "feature": "cb_000",
+      "mean_abs_shap": 0.26498
+    },
+    {
+      "feature": "bs_000",
+      "mean_abs_shap": 0.21568
+    },
+    {
+      "feature": "ay_006",
+      "mean_abs_shap": 0.16215
+    },
+    {
+      "feature": "cs_hist_max_ratio",
+      "mean_abs_shap": 0.15615
+    },
+    {
+      "feature": "ck_000",
+      "mean_abs_shap": 0.15093
+    },
+    {
+      "feature": "az_006",
+      "mean_abs_shap": 0.1352
+    },
+    {
+      "feature": "ag_009",
+      "mean_abs_shap": 0.11126
+    },
+    {
+      "feature": "ci_000",
+      "mean_abs_shap": 0.10877
+    },
+    {
+      "feature": "bk_000",
+      "mean_abs_shap": 0.1057
+    }
+  ],
+  "onnx_serving": {
+    "model_name": "lightgbm",
+    "onnx_file": "models/scania_aps__lightgbm.onnx",
+    "onnx_size_kb": 1411.96,
+    "max_abs_diff_vs_native": 0.0,
+    "parity_passed": true,
+    "single_p50_ms": 0.0381,
+    "single_p99_ms": 0.0801
+  },
+  "total_time_sec": 155.21
+}

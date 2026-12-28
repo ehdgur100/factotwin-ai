@@ -1,0 +1,233 @@
+{
+  "experiment": "factotwin-metropt3-real-apu",
+  "dataset": {
+    "source": "UCI 791 MetroPT-3 (CC BY 4.0)",
+    "raw_rows": 1516948,
+    "window_rows_5min": 50782,
+    "feature_count_no_oil_level": 42,
+    "feature_count_with_oil_level": 46,
+    "failures": [
+      {
+        "id": "F1",
+        "start": "2020-04-18 00:00:00",
+        "end": "2020-04-18 23:59:00"
+      },
+      {
+        "id": "F2",
+        "start": "2020-05-29 23:30:00",
+        "end": "2020-05-30 06:00:00"
+      },
+      {
+        "id": "F3",
+        "start": "2020-06-05 10:00:00",
+        "end": "2020-06-07 14:30:00"
+      },
+      {
+        "id": "F4",
+        "start": "2020-07-15 14:30:00",
+        "end": "2020-07-15 19:00:00"
+      }
+    ]
+  },
+  "seasonal_drift_psi": [
+    {
+      "sensor": "Oil_temperature",
+      "psi_feb_vs_summer": 4.5416
+    },
+    {
+      "sensor": "Motor_current",
+      "psi_feb_vs_summer": 1.7829
+    },
+    {
+      "sensor": "TP2",
+      "psi_feb_vs_summer": 0.0481
+    },
+    {
+      "sensor": "H1",
+      "psi_feb_vs_summer": 0.0417
+    },
+    {
+      "sensor": "DV_pressure",
+      "psi_feb_vs_summer": 0.0359
+    },
+    {
+      "sensor": "TP3",
+      "psi_feb_vs_summer": 0.0328
+    },
+    {
+      "sensor": "Reservoirs",
+      "psi_feb_vs_summer": 0.032
+    },
+    {
+      "sensor": "COMP",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "DV_eletric",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "Towers",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "MPG",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "LPS",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "Pressure_switch",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "Oil_level",
+      "psi_feb_vs_summer": 0.0
+    },
+    {
+      "sensor": "Caudal_impulses",
+      "psi_feb_vs_summer": 0.0
+    }
+  ],
+  "task1_unsupervised_normal_only": {
+    "split": "Train 2020-02~03(정상) | Cal 04-01~15(p99.5) | Eval 04-16~08-31(F1~F4)",
+    "models": [
+      {
+        "model": "isolation_forest",
+        "events_total": 4,
+        "events_caught": 4,
+        "mean_lead_min_on_caught": -41.2,
+        "false_alarm_segments_per_day": 1.387,
+        "pr_auc_nopa": 0.37155,
+        "roc_auc_nopa": 0.97553
+      },
+      {
+        "model": "pytorch_autoencoder",
+        "events_total": 4,
+        "events_caught": 4,
+        "mean_lead_min_on_caught": -471.2,
+        "false_alarm_segments_per_day": 9.862,
+        "pr_auc_nopa": 0.07398,
+        "roc_auc_nopa": 0.82289
+      }
+    ]
+  },
+  "task2_supervised_early_warning": {
+    "split": "Train 02-01~06-02(F1,F2) | Val 06-03~06-30(F3) | Test 07-01~08-31(F4) · 2h embargo",
+    "selected_gbdt_model": "xgboost",
+    "without_oil_temp_level": [
+      {
+        "model": "lightgbm",
+        "val_pr_auc": 0.63275,
+        "threshold_val_p995": 0.06353,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 1.586,
+          "pr_auc_nopa": 0.00927,
+          "roc_auc_nopa": 0.68006
+        },
+        "train_time_sec": 0.51
+      },
+      {
+        "model": "xgboost",
+        "val_pr_auc": 0.87859,
+        "threshold_val_p995": 0.21891,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.627,
+          "pr_auc_nopa": 0.00532,
+          "roc_auc_nopa": 0.4674
+        },
+        "train_time_sec": 0.24
+      },
+      {
+        "model": "catboost",
+        "val_pr_auc": 0.7313,
+        "threshold_val_p995": 0.20287,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.607,
+          "pr_auc_nopa": 0.00596,
+          "roc_auc_nopa": 0.5536
+        },
+        "train_time_sec": 0.72
+      },
+      {
+        "model": "pytorch_1d_tcn",
+        "val_pr_auc": 0.91297,
+        "threshold_val_p995": 0.43238,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.353,
+          "pr_auc_nopa": 0.02525,
+          "roc_auc_nopa": 0.81791
+        },
+        "train_time_sec": 16.76
+      }
+    ],
+    "with_oil_temp_level_ablation": [
+      {
+        "model": "lightgbm",
+        "val_pr_auc": 0.69448,
+        "threshold_val_p995": 0.14125,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.529,
+          "pr_auc_nopa": 0.0112,
+          "roc_auc_nopa": 0.75411
+        },
+        "train_time_sec": 0.47
+      },
+      {
+        "model": "xgboost",
+        "val_pr_auc": 0.88912,
+        "threshold_val_p995": 0.22832,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.725,
+          "pr_auc_nopa": 0.00534,
+          "roc_auc_nopa": 0.49249
+        },
+        "train_time_sec": 0.14
+      },
+      {
+        "model": "catboost",
+        "val_pr_auc": 0.91117,
+        "threshold_val_p995": 0.16416,
+        "test_f4": {
+          "events_total": 1,
+          "events_caught": 0,
+          "mean_lead_min_on_caught": null,
+          "false_alarm_segments_per_day": 0.215,
+          "pr_auc_nopa": 0.02933,
+          "roc_auc_nopa": 0.80981
+        },
+        "train_time_sec": 0.53
+      }
+    ]
+  },
+  "onnx_serving": {
+    "model_name": "xgboost",
+    "onnx_file": "models/metropt3__xgboost.onnx",
+    "onnx_size_kb": 3.99,
+    "max_abs_diff_vs_native": 0.0,
+    "parity_passed": true,
+    "single_p50_ms": 0.0065,
+    "single_p99_ms": 0.0151
+  },
+  "total_time_sec": 29.15
+}
