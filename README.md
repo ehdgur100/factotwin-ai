@@ -62,9 +62,14 @@ factotwin-ai/
   - `sac_cbf` (선정, `120k`): 성공 `100.0%` (정상 `100.0%` / 열화 `100.0%`, 이전 `20.0%`), 위반률 `0.0%` (`0` 스텝, 최소 이격 `+0.0452m`), 에너지 `13.281J`, 제어 `p99 1.8163ms`
 
 ### 4. Phase 5~6: 다중 운용 조건 · 강건 HOCBF · 3-DOF 이동 장애물 ([`docs/BENCHMARK-phase5-upgrades.md`](docs/BENCHMARK-phase5-upgrades.md), [`docs/ADR-004-phase5-robust-3d-and-multicondition.md`](docs/ADR-004-phase5-robust-3d-and-multicondition.md))
-- C-MAPSS `FD001~FD004`: K-Means(6) 군집 정규화와 팽창 잔차 TCN+어텐션 하이브리드(`gbdt_pytorch_hybrid`)로 `FD002` `TEST RMSE 15.2187 -> 10.7846`(`-4.4341`), `PHM08 1105.76 -> 529.36`(-52.1%) 개선. 통합 `ALL` 707개 엔진에서 `gbdt_blend_ensemble` `TEST RMSE 11.1538`, `R2 0.9298`, 통합 ONNX(`cmapss_all__catboost.onnx`) `max_abs_diff 0.000198`, `p50 0.0724ms` / `p99 0.1861ms`. 대시보드 `PdmView`에 `FD001~FD004` 실제 테스트 엔진 12기를 연결해 실시간 다중 조건 추론 지원.
-- Sim-to-Real ±20% 동역학 섭동(명목 모델 분리, 5개 조건 × 30시드 = 150 에피소드): `sac_raw` 위반 `45.3%`(`196` 스텝) 대비 `sac_cbf_standard`(`d=0`) 성공 `99.3%` / 위반 `0.0%` / 최소 이격 `+0.0229m`, `sac_dr_cbf_robust`(`d=0.5, +0.5cm`, 권장) 성공 `98.7%` / 위반 `0.0%` / 최소 이격 `+0.0438m` / 최대 `p99 2.0446ms`. `ppo_inloop_cbf`는 BC 사전 학습 + 도메인 랜덤화 + 투영 정렬 벌점으로 `0.0% -> 42.7% -> 72.7%`(위반 `0`건)까지 회복.
-- 3-DOF 공간 로봇팔 + 이동 장애물(바닥 `z >= 0.08m`): 명목 30시드에서 `sac3d_cbf` 성공 `96.7%` / 위반 `0.0%` / `p99 3.4963ms`. ±20% 질량·마찰 섭동 120 에피소드(`eval_3d_robustness`)에서는 표준 `sac3d_cbf`(`d=0`) 위반 `5.0%`(`159` 스텝)를 강건 여유 `(d=1.0, +1.6cm)`로 위반 `0.0%`(`0` 스텝, 성공률 `86.7%`, 최소 이격 `+0.0040m`, 최대 `p99 2.0756ms`)로 해소. 대시보드에 2D/3D 전환, 아이소메트릭 3D SVG 뷰어, 질량 변동 슬라이더, 강건 HOCBF 토글 및 2D/3D 섭동 비교표 반영.
+- C-MAPSS `FD001~FD004`: K-Means(6) 군집 정규화와 팽창 잔차 TCN+어텐션 하이브리드(`gbdt_pytorch_hybrid`)로 `FD002` `TEST RMSE 15.2187 -> 10.7846`(`-4.4341`), `PHM08 1105.76 -> 529.36`(-52.1%) 개선. 통합 `ALL` 707개 엔진에서 `gbdt_blend_ensemble` `TEST RMSE 11.1538`, `R2 0.9298`. 대시보드 `PdmView`에 `FD001~FD004` 실제 테스트 엔진 12기를 연결해 실시간 다중 조건 추론 지원.
+- Sim-to-Real ±20% 동역학 섭동(명목 모델 분리, 5개 조건 × 30시드 = 150 에피소드): `sac_dr_cbf_robust`(`d=0.5, +0.5cm`, 권장) 성공 `98.7%` / 위반 `0.0%` / 최소 이격 `+0.0438m` / 최대 `p99 2.3611ms`. `ppo_inloop_cbf`는 Actor+Critic BC 사전 학습(60에피소드)과 도메인 랜덤화로 `0.0% -> 42.7% -> 72.7% -> 83.3%`(위반 `0`건, 최소 이격 `+0.0432m`)까지 회복.
+- 3-DOF 공간 로봇팔 + 이동 장애물(바닥 `z >= 0.08m`): ±20% 질량·마찰 섭동 120 에피소드에서 표준 `sac3d_cbf` 위반 `5.0%`(`159` 스텝)를 강건 여유 `(d=1.0, +1.6cm)`로 위반 `0.0%`(성공 `86.7%`)로 낮췄고, `sac3d_dr_cbf_robust`(40k DR 미세조정)로 위반 `0.0%`를 유지하며 성공 `100.0%` / 최소 이격 `+0.0467m` / 최대 `p99 2.6865ms`를 기록.
+
+### 5. Phase 7: 5-Fold OOF 검증 및 실측 산업 데이터셋 2종 ([`docs/BENCHMARK-phase7-real-datasets.md`](docs/BENCHMARK-phase7-real-datasets.md), [`docs/ADR-005-phase7-real-datasets-and-kfold.md`](docs/ADR-005-phase7-real-datasets-and-kfold.md))
+- C-MAPSS 5-Fold `GroupKFold(unit_id)`: `FD001` `11.0894`(PHM08 `176.25`), `FD002` `10.7443`(OOF `10.7578`, PHM08 `516.64`), `FD003` `10.1972`, `FD004` `11.6299`, 통합 `ALL` `11.0093`(PHM08 `1622.43`, ONNX `p99 0.2566ms`).
+- UCI 421 Scania APS Failure (학습 `60,000` / 테스트 `16,000`, 결측 `8.33%`, 비용 `10*FP + 500*FN`): `calibrated_gbdt_pt_blend` `TEST PR-AUC 0.93440`, 비용 `9,930`; `xgboost` 비용 `9,600`(Bayes 임계 `9,400`, `FN=11`); 단일 ONNX `lightgbm` `diff=0.0`, `p99 0.0801ms`. 대시보드 `PdmView`에서 공식 테스트 트럭 12대 실시간 진단 및 TreeSHAP 상위 5개 센서 지원.
+- UCI 791 MetroPT-3 (원시 `1,516,948`행 -> 5분 창 `50,782`행, 공기 누출 `F1~F4`): 여름철 `Oil_temperature` PSI `4.5416` 계절성 드리프트 확인. 정상 학습 비지도 `IsolationForest`는 `F1~F4` `4/4` 탐지(`ROC-AUC 0.97553`, `PR-AUC 0.37155`, 오탐 구간 `1.387`개/일)한 반면, `F1~F2`만 본 지도학습 모델은 `F4` 양상(`DV_pressure=-0.01`) 차이로 `0/1` 탐지에 그침.
 
 ## 실행 방법
 
@@ -86,12 +91,15 @@ uv pip install --python .venv/bin/python -e ".[ml,physics,dev]"
 # 4) Phase 3: MuJoCo PPO(400k)/SAC(120k) 학습 및 제어기 6종 평가
 .venv/bin/python -m physics.benchmark_controllers
 
-# 5) Phase 5~6: 다중 운용 조건·Sim-to-Real 강건성·3-DOF 이동 장애물 벤치마크
+# 5) Phase 5~7: 다중 조건 5-Fold·실측 산업 데이터·강건성·3D DR 벤치마크
 .venv/bin/python -m ml.features.multi_cmapss
-.venv/bin/python -m ml.training.benchmark_cmapss_all
+.venv/bin/python -m ml.training.benchmark_cmapss_kfold --stage ALL
+.venv/bin/python -m ml.data.download_real_industrial
+.venv/bin/python -m ml.training.benchmark_scania_aps --folds 0,1,2 --no-finalize
+.venv/bin/python -m ml.training.benchmark_scania_aps --folds 3,4
+.venv/bin/python -m ml.training.benchmark_metropt3
 .venv/bin/python -m physics.benchmark_robust_and_inloop
-.venv/bin/python -m physics.benchmark_3d
-.venv/bin/python -m physics.eval_3d_robustness
+.venv/bin/python -m physics.train_3d_dr_and_eval
 
 # 6) Phase 4: 프론트엔드 빌드 및 FastAPI 통합 서버 실행
 npm --prefix frontend install

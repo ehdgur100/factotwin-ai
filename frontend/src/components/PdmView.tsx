@@ -1,7 +1,13 @@
-import { useState } from 'react'
-import { ArrowRight, Gauge, Wrench } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, Gauge, Truck, Wrench } from 'lucide-react'
 import { api } from '../api'
-import type { FailurePredictResult, RulPredictResult, SampleEngineItem } from '../types'
+import type {
+  FailurePredictResult,
+  RulPredictResult,
+  SampleEngineItem,
+  ScaniaPredictResult,
+  ScaniaSampleItem,
+} from '../types'
 
 interface PdmViewProps {
   engines: SampleEngineItem[]
@@ -10,7 +16,7 @@ interface PdmViewProps {
 
 function riskBadge(level: string): string {
   if (level === '정상') return 'badge badge-ok'
-  if (level === '주의' || level === '점검 필요') return 'badge badge-warn'
+  if (level === '주의' || level === '점검 필요' || level === '점검 권고') return 'badge badge-warn'
   return 'badge badge-danger'
 }
 
@@ -28,7 +34,30 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
   const [prodType, setProdType] = useState<'L' | 'M' | 'H'>('L')
   const [failResult, setFailResult] = useState<FailurePredictResult | null>(null)
   const [failLoading, setFailLoading] = useState(false)
+
+  const [scaniaSamples, setScaniaSamples] = useState<ScaniaSampleItem[]>([])
+  const [selectedTruck, setSelectedTruck] = useState('')
+  const [scaniaResult, setScaniaResult] = useState<ScaniaPredictResult | null>(null)
+  const [scaniaLoading, setScaniaLoading] = useState(false)
+
   const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    api
+      .getScaniaSamples()
+      .then((rows) => {
+        if (!alive) return
+        setScaniaSamples(rows)
+        if (rows.length > 0) setSelectedTruck(rows[0].truck_id)
+      })
+      .catch(() => {
+        if (alive) setScaniaSamples([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const handlePredictRul = async () => {
     setRulLoading(true)
@@ -60,6 +89,20 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
       setErr(e instanceof Error ? e.message : '고장 확률 추론 실패')
     } finally {
       setFailLoading(false)
+    }
+  }
+
+  const handlePredictScania = async () => {
+    if (!selectedTruck) return
+    setScaniaLoading(true)
+    setErr(null)
+    try {
+      const res = await api.predictScania(selectedTruck)
+      setScaniaResult(res)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Scania APS 추론 실패')
+    } finally {
+      setScaniaLoading(false)
     }
   }
 
@@ -283,6 +326,103 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
           </div>
         </section>
       </div>
+
+      {scaniaSamples.length > 0 && (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">
+                <Truck size={15} />
+                UCI 421 Scania APS 실측 대형 트럭 공압 고장 진단
+              </h2>
+              <p className="panel-sub">
+                공식 테스트 트럭 12대 (170개 센서 + 7개 히스토그램 요약) · 비용 비대칭 10×FP + 500×FN 기반 보정 확률 ONNX 추론
+              </p>
+            </div>
+            <span className="badge badge-info mono">{scaniaSamples.length}대 로드됨</span>
+          </div>
+          <div className="panel-body controls-stack">
+            <div className="field-row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div className="field" style={{ flex: 1, minWidth: 260 }}>
+                <label htmlFor="select-scania" className="field-row">
+                  <span>실측 테스트 트럭 선택</span>
+                </label>
+                <select
+                  id="select-scania"
+                  value={selectedTruck}
+                  onChange={(e) => setSelectedTruck(e.target.value)}
+                >
+                  {scaniaSamples.map((t) => (
+                    <option key={t.truck_id} value={t.truck_id}>
+                      [{t.group_tag}] {t.truck_id} (실제 {t.true_label === 1 ? '고장' : '정상'} · 결측 {(t.missing_ratio * 100).toFixed(1)}% · 캐시 확률 {(t.cached_prob * 100).toFixed(2)}%)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                id="btn-predict-scania"
+                type="button"
+                className="btn btn-primary"
+                disabled={scaniaLoading || !selectedTruck}
+                onClick={handlePredictScania}
+              >
+                {scaniaLoading ? '진단 중...' : 'Scania ONNX 진단 실행'}
+              </button>
+            </div>
+
+            {scaniaResult && (
+              <div className="two-col-grid" style={{ marginTop: 4 }}>
+                <div className="kv-grid">
+                  <div className="kv-box">
+                    <div className="kv-label">보정 고장 확률 / 비용 기준</div>
+                    <div className="kv-value mono">
+                      {(scaniaResult.failure_probability * 100).toFixed(2)}% / {(scaniaResult.threshold_cost * 100).toFixed(2)}%
+                    </div>
+                  </div>
+                  <div className="kv-box">
+                    <div className="kv-label">판정 / 실제 라벨</div>
+                    <div className="kv-value" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span className={riskBadge(scaniaResult.risk_level)}>{scaniaResult.risk_level}</span>
+                      <span className="mono">{scaniaResult.true_label === 1 ? '실제 고장' : '실제 정상'}</span>
+                    </div>
+                  </div>
+                  <div className="kv-box">
+                    <div className="kv-label">보정기 / 모델</div>
+                    <div className="kv-value mono">
+                      {scaniaResult.calibrator_method} · {scaniaResult.model_name}
+                    </div>
+                  </div>
+                  <div className="kv-box">
+                    <div className="kv-label">추론 지연시간</div>
+                    <div className="kv-value mono">{scaniaResult.inference_latency_ms.toFixed(4)}ms</div>
+                  </div>
+                </div>
+
+                <div className="hbar-list">
+                  <div className="kv-label">주요 기여 센서 Top-5 (TreeSHAP)</div>
+                  {scaniaResult.top_sensors.slice(0, 5).map((s) => {
+                    const maxAbs = Math.max(...scaniaResult.top_sensors.map((x) => Math.abs(x.contribution)), 0.001)
+                    return (
+                      <div key={s.feature} className="hbar-row">
+                        <span className="hbar-label mono">{s.feature}</span>
+                        <div className="hbar-track">
+                          <div
+                            className={`hbar-fill ${s.contribution >= 0 ? 'danger' : 'ok'}`}
+                            style={{ width: `${Math.max(3, (Math.abs(s.contribution) / maxAbs) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="hbar-value mono">
+                          {s.contribution >= 0 ? `+${s.contribution.toFixed(3)}` : s.contribution.toFixed(3)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

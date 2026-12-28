@@ -46,6 +46,27 @@ class FailurePredictOut(BaseModel):
     inference_latency_ms: float
 
 
+class ScaniaPredictIn(BaseModel):
+    truck_id: str = "SCN-00001"
+
+
+class ScaniaPredictOut(BaseModel):
+    truck_id: str
+    group_tag: str
+    true_label: int
+    missing_ratio: float
+    model_name: str
+    calibrator_method: str
+    raw_probability: float
+    failure_probability: float
+    threshold_cost: float
+    decision: str
+    risk_level: str
+    top_sensors: list[dict[str, float | str]]
+    runtime: str
+    inference_latency_ms: float
+
+
 ControllerName = Literal[
     "pd_ik_raw",
     "pd_ik_cbf",
@@ -65,6 +86,8 @@ Controller3DName = Literal[
     "ppo3d_cbf",
     "sac3d_raw",
     "sac3d_cbf",
+    "sac3d_dr_raw",
+    "sac3d_dr_cbf",
 ]
 
 

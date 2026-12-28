@@ -13,6 +13,8 @@ from app.schemas import (
     FailurePredictOut,
     RulPredictIn,
     RulPredictOut,
+    ScaniaPredictIn,
+    ScaniaPredictOut,
     Twin3DSimulateIn,
     TwinSimulateIn,
 )
@@ -81,6 +83,19 @@ def predict_failure(body: FailurePredictIn, request: Request) -> dict[str, Any]:
     )
 
 
+@router.get("/pdm/scania-samples")
+def list_scania_samples(request: Request) -> list[dict[str, Any]]:
+    return request.app.state.pdm_service.list_scania_samples()
+
+
+@router.post("/pdm/predict-scania", response_model=ScaniaPredictOut)
+def predict_scania(body: ScaniaPredictIn, request: Request) -> dict[str, Any]:
+    try:
+        return request.app.state.pdm_service.predict_scania(truck_id=body.truck_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.post("/twin/simulate")
 def simulate_twin(body: TwinSimulateIn, request: Request) -> dict[str, Any]:
     return request.app.state.twin_service.simulate(
@@ -118,6 +133,9 @@ def get_benchmarks(request: Request) -> dict[str, Any]:
         "phase5_cmapss_multi": _load_json("phase5_cmapss_multi_benchmark.json"),
         "phase5_robustness": _load_json("phase5_robustness_benchmark.json"),
         "phase5_3d_moving": _load_json("phase5_3d_moving_benchmark.json"),
+        "phase7_cmapss_kfold": _load_json("phase7_cmapss_kfold_benchmark.json"),
+        "phase7_scania_aps": _load_json("phase7_scania_aps_benchmark.json"),
+        "phase7_metropt3": _load_json("phase7_metropt3_benchmark.json"),
         "runtime": {
             "pdm": request.app.state.pdm_service.status(),
             "twin": request.app.state.twin_service.status(),

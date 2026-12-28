@@ -5,6 +5,8 @@ import type {
   FailurePredictResult,
   RulPredictResult,
   SampleEngineItem,
+  ScaniaPredictResult,
+  ScaniaSampleItem,
   Twin3DSimulateResult,
   TwinSimulateResult,
 } from './types'
@@ -45,6 +47,12 @@ export const api = {
     reqJson<FailurePredictResult>('/api/pdm/predict-failure', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  getScaniaSamples: () => reqJson<ScaniaSampleItem[]>('/api/pdm/scania-samples'),
+  predictScania: (truck_id: string) =>
+    reqJson<ScaniaPredictResult>('/api/pdm/predict-scania', {
+      method: 'POST',
+      body: JSON.stringify({ truck_id }),
     }),
   simulateTwin: (payload: {
     controller: ControllerName
@@ -88,8 +96,10 @@ export const CONTROLLER_OPTIONS: Array<{ value: ControllerName; label: string }>
 ]
 
 export const CONTROLLER_3D_OPTIONS: Array<{ value: Controller3DName; label: string }> = [
+  { value: 'sac3d_dr_cbf', label: '도메인 랜덤화 3D SAC + 시간가변 HOCBF (강건 권장)' },
   { value: 'sac3d_cbf', label: '3D SAC + 시간가변 HOCBF (선정)' },
   { value: 'ppo3d_cbf', label: '3D PPO + 시간가변 HOCBF' },
+  { value: 'sac3d_dr_raw', label: '도메인 랜덤화 3D SAC (필터 없음)' },
   { value: 'sac3d_raw', label: '3D SAC (안전 필터 없음)' },
   { value: 'ppo3d_raw', label: '3D PPO (안전 필터 없음)' },
   { value: 'pd3d_cbf', label: '3D PD + 시간가변 HOCBF' },

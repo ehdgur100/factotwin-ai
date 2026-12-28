@@ -14,6 +14,7 @@ from app.config import (
     PPO_3D_MODEL_NAME,
     PPO_INLOOP_MODEL_NAME,
     PPO_MODEL_NAME,
+    SAC_3D_DR_MODEL_NAME,
     SAC_3D_MODEL_NAME,
     SAC_DR_MODEL_NAME,
     SAC_MODEL_NAME,
@@ -77,6 +78,7 @@ class TwinService:
         )
         self.ppo3d_policy = _load_sb3_policy("PPO", mdir / PPO_3D_MODEL_NAME)
         self.sac3d_policy = _load_sb3_policy("SAC", mdir / SAC_3D_MODEL_NAME)
+        self.sac3d_dr_policy = _load_sb3_policy("SAC", mdir / SAC_3D_DR_MODEL_NAME)
 
     def status(self) -> dict[str, Any]:
         return {
@@ -87,6 +89,7 @@ class TwinService:
             "sac_dr_loaded": self.sac_dr_policy is not None,
             "ppo3d_loaded": self.ppo3d_policy is not None,
             "sac3d_loaded": self.sac3d_policy is not None,
+            "sac3d_dr_loaded": self.sac3d_dr_policy is not None,
         }
 
     def simulate(
@@ -248,7 +251,13 @@ class TwinService:
         base_ctrl = controller.replace("_cbf", "").replace("_raw", "")
 
         fallback_used = False
-        if base_ctrl == "sac3d" and self.sac3d_policy is None:
+        if base_ctrl == "sac3d_dr" and self.sac3d_dr_policy is None:
+            if self.sac3d_policy is not None:
+                base_ctrl = "sac3d"
+            else:
+                base_ctrl = "pd3d"
+                fallback_used = True
+        elif base_ctrl == "sac3d" and self.sac3d_policy is None:
             base_ctrl = "pd3d"
             fallback_used = True
         elif base_ctrl == "ppo3d" and self.ppo3d_policy is None:
@@ -291,7 +300,10 @@ class TwinService:
 
             for step_idx in range(1, self.env3d.max_steps + 1):
                 t0 = time.perf_counter()
-                if base_ctrl == "sac3d" and self.sac3d_policy is not None:
+                if base_ctrl == "sac3d_dr" and self.sac3d_dr_policy is not None:
+                    act, _ = self.sac3d_dr_policy.predict(obs, deterministic=True)
+                    tau_nom = np.asarray(act, dtype=np.float64) * self.env3d.tau_max
+                elif base_ctrl == "sac3d" and self.sac3d_policy is not None:
                     act, _ = self.sac3d_policy.predict(obs, deterministic=True)
                     tau_nom = np.asarray(act, dtype=np.float64) * self.env3d.tau_max
                 elif base_ctrl == "ppo3d" and self.ppo3d_policy is not None:

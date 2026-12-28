@@ -18,6 +18,33 @@ export type Controller3DName =
   | 'ppo3d_cbf'
   | 'sac3d_raw'
   | 'sac3d_cbf'
+  | 'sac3d_dr_raw'
+  | 'sac3d_dr_cbf'
+
+export interface ScaniaSampleItem {
+  truck_id: string
+  group_tag: string
+  true_label: number
+  missing_ratio: number
+  cached_prob: number
+}
+
+export interface ScaniaPredictResult {
+  truck_id: string
+  group_tag: string
+  true_label: number
+  missing_ratio: number
+  model_name: string
+  calibrator_method: string
+  raw_probability: number
+  failure_probability: number
+  threshold_cost: number
+  decision: string
+  risk_level: string
+  top_sensors: Array<{ feature: string; contribution: number }>
+  runtime: string
+  inference_latency_ms: number
+}
 
 export interface SampleEngineItem {
   engine_id: string
@@ -346,6 +373,168 @@ export interface Benchmark3DReport {
   total_time_sec: number
 }
 
+export interface Phase7CmapssKfoldReport {
+  subsets: Record<
+    string,
+    {
+      regimes?: number
+      train_rows: number
+      train_engines: number
+      test_engines: number
+      best_model: string
+      models: Array<{
+        model: string
+        oof_rmse: number
+        test_rmse: number
+        test_mae: number
+        test_r2: number
+        test_nasa_score: number
+        oof_test_gap?: number
+      }>
+      blend_weights?: Record<string, number>
+    }
+  >
+  unified_all?: {
+    train_rows: number
+    test_engines: number
+    best_overall_model: string
+    blend_weights?: Record<string, number>
+    models: Array<{
+      model: string
+      oof_rmse: number
+      test_rmse: number
+      test_mae: number
+      test_r2: number
+      test_nasa_score: number
+      oof_test_gap?: number
+    }>
+    per_subset_breakdown?: Record<
+      string,
+      { test_engines: number; test_rmse: number; test_mae: number; test_r2: number; test_nasa_score: number }
+    >
+    onnx_serving?: {
+      model_name: string
+      onnx_size_kb: number
+      max_abs_diff_vs_native: number
+      single_p99_ms: number
+    }
+  }
+  total_time_sec?: number
+}
+
+export interface Phase7ScaniaApsReport {
+  dataset: {
+    source: string
+    train_rows: number
+    train_pos: number
+    train_pos_pct: number
+    test_rows: number
+    test_pos: number
+    test_pos_pct: number
+    sensor_count_raw: number
+    feature_count_used: number
+    missing_summary: {
+      train_overall_missing_pct: number
+      test_overall_missing_pct: number
+      cols_over_50pct_missing: number
+    }
+  }
+  cost_matrix: { fp_cost: number; fn_cost: number; bayes_threshold: number }
+  best_overall_model: string
+  best_gbdt_model: string
+  models: Array<{
+    model: string
+    oof_pr_auc: number
+    calibrator_method: string
+    threshold_cost: number
+    raw_test: { pr_auc: number; brier: number; ece: number; scania_cost: number; bayes_thr_cost: number }
+    calibrated_test: {
+      pr_auc: number
+      roc_auc: number
+      recall_at_fpr_1pct: number
+      f1: number
+      brier: number
+      ece: number
+      scania_cost: number
+      bayes_thr_cost: number
+      confusion_matrix: { tn: number; fp: number; fn: number; tp: number }
+    }
+    train_time_sec: number
+  }>
+  global_top_10_shap: Array<{ feature: string; mean_abs_shap: number }>
+  onnx_serving: {
+    model_name: string
+    onnx_file: string
+    onnx_size_kb: number
+    max_abs_diff_vs_native: number
+    parity_passed: boolean
+    single_p50_ms: number
+    single_p99_ms: number
+  }
+  total_time_sec: number
+}
+
+export interface Phase7MetroPt3Report {
+  dataset: {
+    source: string
+    raw_rows: number
+    window_rows_5min: number
+    feature_count_no_oil_level: number
+    feature_count_with_oil_level: number
+    failures: Array<{ id: string; start: string; end: string }>
+  }
+  seasonal_drift_psi: Array<{ sensor: string; psi_feb_vs_summer: number }>
+  task1_unsupervised_normal_only: {
+    split: string
+    models: Array<{
+      model: string
+      events_total: number
+      events_caught: number
+      mean_lead_min_on_caught: number | null
+      false_alarm_segments_per_day: number
+      pr_auc_nopa: number
+      roc_auc_nopa: number
+    }>
+  }
+  task2_supervised_early_warning: {
+    split: string
+    selected_gbdt_model: string
+    without_oil_temp_level: Array<{
+      model: string
+      val_pr_auc: number
+      test_f4: {
+        events_total: number
+        events_caught: number
+        mean_lead_min_on_caught: number | null
+        false_alarm_segments_per_day: number
+        pr_auc_nopa: number
+        roc_auc_nopa: number
+      }
+      train_time_sec: number
+    }>
+    with_oil_temp_level_ablation: Array<{
+      model: string
+      val_pr_auc: number
+      test_f4: {
+        events_total: number
+        events_caught: number
+        false_alarm_segments_per_day: number
+        pr_auc_nopa: number
+      }
+    }>
+  }
+  onnx_serving: {
+    model_name: string
+    onnx_file: string
+    onnx_size_kb: number
+    max_abs_diff_vs_native: number
+    parity_passed: boolean
+    single_p50_ms: number
+    single_p99_ms: number
+  }
+  total_time_sec: number
+}
+
 export interface BenchmarkBundle {
   phase2_pdm: {
     total_time_sec: number
@@ -392,15 +581,27 @@ export interface BenchmarkBundle {
   phase5_cmapss_multi?: CmapssMultiReport | null
   phase5_robustness?: RobustnessReport | null
   phase5_3d_moving?: Benchmark3DReport | null
+  phase7_cmapss_kfold?: Phase7CmapssKfoldReport | null
+  phase7_scania_aps?: Phase7ScaniaApsReport | null
+  phase7_metropt3?: Phase7MetroPt3Report | null
   runtime: {
-    pdm: { cmapss_onnx_loaded: boolean; ai4i_onnx_loaded: boolean; sample_engine_count: number }
+    pdm: {
+      cmapss_onnx_loaded: boolean
+      cmapss_multi_onnx_loaded?: boolean
+      ai4i_onnx_loaded: boolean
+      scania_onnx_loaded?: boolean
+      sample_engine_count: number
+      sample_scania_count?: number
+    }
     twin: {
       mujoco_ready: boolean
       ppo_loaded: boolean
       ppo_inloop_loaded?: boolean
       sac_loaded: boolean
+      sac_dr_loaded?: boolean
       ppo3d_loaded?: boolean
       sac3d_loaded?: boolean
+      sac3d_dr_loaded?: boolean
     }
   }
 }
