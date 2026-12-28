@@ -84,7 +84,7 @@
       "observed_cycle": 203,
       "true_rul": 7.0,
       "true_rul_clipped": 7.0,
-      "cached_pred_rul": 6.5,
+      "cached_pred_rul": 6.99,
       "features": {
         "cycle": 203.0,
         "s2": 643.74,
@@ -170,7 +170,7 @@
       "observed_cycle": 147,
       "true_rul": 14.0,
       "true_rul_clipped": 14.0,
-      "cached_pred_rul": 16.4,
+      "cached_pred_rul": 16.06,
       "features": {
         "cycle": 147.0,
         "s2": 643.34,
@@ -256,7 +256,7 @@
       "observed_cycle": 159,
       "true_rul": 21.0,
       "true_rul_clipped": 21.0,
-      "cached_pred_rul": 20.8,
+      "cached_pred_rul": 21.86,
       "features": {
         "cycle": 159.0,
         "s2": 643.29,
@@ -342,7 +342,7 @@
       "observed_cycle": 125,
       "true_rul": 50.0,
       "true_rul_clipped": 50.0,
-      "cached_pred_rul": 46.4,
+      "cached_pred_rul": 45.62,
       "features": {
         "cycle": 125.0,
         "s2": 643.04,
@@ -428,7 +428,7 @@
       "observed_cycle": 106,
       "true_rul": 82.0,
       "true_rul_clipped": 82.0,
-      "cached_pred_rul": 89.5,
+      "cached_pred_rul": 91.89,
       "features": {
         "cycle": 106.0,
         "s2": 642.78,
@@ -514,7 +514,7 @@
       "observed_cycle": 83,
       "true_rul": 97.0,
       "true_rul_clipped": 97.0,
-      "cached_pred_rul": 105.4,
+      "cached_pred_rul": 98.18,
       "features": {
         "cycle": 83.0,
         "s2": 642.42,
@@ -600,7 +600,7 @@
       "observed_cycle": 144,
       "true_rul": 114.0,
       "true_rul_clipped": 114.0,
-      "cached_pred_rul": 101.8,
+      "cached_pred_rul": 98.09,
       "features": {
         "cycle": 144.0,
         "s2": 642.56,
@@ -686,7 +686,7 @@
       "observed_cycle": 73,
       "true_rul": 137.0,
       "true_rul_clipped": 125.0,
-      "cached_pred_rul": 119.3,
+      "cached_pred_rul": 120.53,
       "features": {
         "cycle": 73.0,
         "s2": 642.81,
