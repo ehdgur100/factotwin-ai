@@ -219,7 +219,7 @@ export function PdmView({ engines, onApplyHealthToTwin }: PdmViewProps) {
                 <Wrench size={15} />
                 UCI AI4I 2020 밀링 설비 고장 확률 진단
               </h2>
-              <p className="panel-sub">물리 피처(온도차, 기계 출력, 마모*토크) 자동 계산 후 ONNX XGBoost 추론</p>
+              <p className="panel-sub">물리 피처(온도차, 기계 출력, 마모*토크) 자동 계산 후 ONNX CatBoost 추론</p>
             </div>
           </div>
           <div className="panel-body controls-stack">

@@ -22,11 +22,11 @@ const VIEW_META: Record<ViewTab, { title: string; desc: string }> = {
   },
   pdm: {
     title: '예지보전 실시간 진단',
-    desc: 'NASA C-MAPSS RUL과 AI4I 2020 고장 확률을 ONNX Runtime으로 추론하고 health_index를 로봇 시뮬레이션에 연동합니다.',
+    desc: 'NASA C-MAPSS RUL, AI4I 2020, Scania APS 실측 고장 확률을 ONNX Runtime으로 추론하고 health_index를 로봇 시뮬레이션에 연동합니다.',
   },
   'pdm-bench': {
     title: '예지보전 벤치마크',
-    desc: 'C-MAPSS FD001~FD004 다중 운용 조건 정규화, AI4I 2020 분류 모델, ONNX 지연시간, SHAP 기여도 및 PSI 드리프트 결과입니다.',
+    desc: 'C-MAPSS 5-Fold(FD001~FD004), AI4I 2020, Scania APS, MetroPT-3(151만 시점) 실측 검증과 ONNX·SHAP·PSI 결과입니다.',
   },
   'control-bench': {
     title: '피지컬 AI 제어 벤치마크',
@@ -38,7 +38,7 @@ export function App() {
   const [tab, setTab] = useState<ViewTab>('twin')
   const [twinMode, setTwinMode] = useState<'2d' | '3d'>('2d')
   const [controller, setController] = useState<ControllerName>('sac_cbf')
-  const [controller3d, setController3d] = useState<Controller3DName>('sac3d_cbf')
+  const [controller3d, setController3d] = useState<Controller3DName>('sac3d_dr_cbf')
   const [seed, setSeed] = useState(1003)
   const [healthIndex, setHealthIndex] = useState(1.0)
   const [massScale, setMassScale] = useState(1.0)

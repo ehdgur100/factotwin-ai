@@ -142,7 +142,7 @@
       "regime_id": 0,
       "observed_cycle": 184,
       "true_rul": 16.0,
-      "cached_pred_rul": 9.99,
+      "cached_pred_rul": 10.61,
       "features": {
         "cycle": 184.0,
         "regime": 0.0,
@@ -286,7 +286,7 @@
       "regime_id": 0,
       "observed_cycle": 133,
       "true_rul": 55.0,
-      "cached_pred_rul": 55.98,
+      "cached_pred_rul": 55.56,
       "features": {
         "cycle": 133.0,
         "regime": 0.0,
@@ -430,7 +430,7 @@
       "regime_id": 0,
       "observed_cycle": 94,
       "true_rul": 114.0,
-      "cached_pred_rul": 110.28,
+      "cached_pred_rul": 109.89,
       "features": {
         "cycle": 94.0,
         "regime": 0.0,
@@ -574,7 +574,7 @@
       "regime_id": 3,
       "observed_cycle": 249,
       "true_rul": 12.0,
-      "cached_pred_rul": 8.03,
+      "cached_pred_rul": 7.68,
       "features": {
         "cycle": 249.0,
         "regime": 3.0,
@@ -718,7 +718,7 @@
       "regime_id": 0,
       "observed_cycle": 135,
       "true_rul": 53.0,
-      "cached_pred_rul": 77.99,
+      "cached_pred_rul": 81.82,
       "features": {
         "cycle": 135.0,
         "regime": 0.0,
@@ -862,7 +862,7 @@
       "regime_id": 4,
       "observed_cycle": 76,
       "true_rul": 125.0,
-      "cached_pred_rul": 115.18,
+      "cached_pred_rul": 115.33,
       "features": {
         "cycle": 76.0,
         "regime": 4.0,
@@ -1006,7 +1006,7 @@
       "regime_id": 0,
       "observed_cycle": 155,
       "true_rul": 15.0,
-      "cached_pred_rul": 25.68,
+      "cached_pred_rul": 35.88,
       "features": {
         "cycle": 155.0,
         "regime": 0.0,
@@ -1150,7 +1150,7 @@
       "regime_id": 0,
       "observed_cycle": 203,
       "true_rul": 55.0,
-      "cached_pred_rul": 44.7,
+      "cached_pred_rul": 45.83,
       "features": {
         "cycle": 203.0,
         "regime": 0.0,
@@ -1294,7 +1294,7 @@
       "regime_id": 0,
       "observed_cycle": 38,
       "true_rul": 120.0,
-      "cached_pred_rul": 124.81,
+      "cached_pred_rul": 124.34,
       "features": {
         "cycle": 38.0,
         "regime": 0.0,
@@ -1438,7 +1438,7 @@
       "regime_id": 1,
       "observed_cycle": 132,
       "true_rul": 13.0,
-      "cached_pred_rul": 10.72,
+      "cached_pred_rul": 8.78,
       "features": {
         "cycle": 132.0,
         "regime": 1.0,
@@ -1582,7 +1582,7 @@
       "regime_id": 5,
       "observed_cycle": 107,
       "true_rul": 56.0,
-      "cached_pred_rul": 95.33,
+      "cached_pred_rul": 95.07,
       "features": {
         "cycle": 107.0,
         "regime": 5.0,
@@ -1726,7 +1726,7 @@
       "regime_id": 2,
       "observed_cycle": 139,
       "true_rul": 125.0,
-      "cached_pred_rul": 124.16,
+      "cached_pred_rul": 124.32,
       "features": {
         "cycle": 139.0,
         "regime": 2.0,

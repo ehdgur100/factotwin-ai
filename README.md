@@ -6,39 +6,43 @@
 
 ```mermaid
 flowchart LR
-    CMAPSS["NASA C-MAPSS FD001<br/>센서 시계열"] --> PdMRUL["CatBoost RUL ONNX<br/>0.2253ms (p99)"]
+    CMAPSS["NASA C-MAPSS FD001~004<br/>5-Fold · 통합 707엔진"] --> PdMRUL["CatBoost RUL ONNX<br/>0.2566ms (p99)"]
+    SCANIA["UCI Scania APS (실측)<br/>6만/1.6만대 · 결측 8.33%"] --> PdMSc["LightGBM Beta ONNX<br/>0.0801ms (p99)"]
     AI4I["UCI AI4I 2020<br/>공정 센서"] --> PdMFail["CatBoost 고장 분류 ONNX<br/>0.0396ms (p99)"]
     PdMRUL --> Health["health_index = clip(RUL/125, 0.2, 1.0)"]
-    Health --> Env["MuJoCo FactoryArmEnv<br/>토크 상한·마찰 댐핑 연동"]
-    Env --> RL["SAC 우회 제어 정책<br/>(120k timesteps)"]
-    RL --> CBF["2차 HOCBF-QP 안전 필터<br/>장애물·관절 한계 보정"]
-    CBF --> Act["로봇팔 인가 토크 (100Hz)<br/>성공 100% / 위반 0건 / p99 1.816ms"]
+    Health --> Env["MuJoCo 2D/3D 환경<br/>토크 한계·마찰·섭동 연동"]
+    Env --> RL["2D/3D DR SAC 제어 정책<br/>(도메인 랜덤화 미세조정)"]
+    RL --> CBF["강건·시간가변 HOCBF-QP<br/>장애물·바닥·관절 제약 보정"]
+    CBF --> Act["로봇팔 인가 토크 (100Hz)<br/>3D DR 성공 100% / 위반 0건 / p99 2.687ms"]
 ```
 
 ```text
 factotwin-ai/
 ├── pyproject.toml
 ├── ml/
-│   ├── data/                   # C-MAPSS(FD001~004)·AI4I 2020 다운로드 및 EDA/누수 점검
-│   ├── features/               # 엔진 ID 분리, 인과적 롤링 통계, 물리 피처 생성
+│   ├── data/                   # C-MAPSS(FD001~004)·AI4I·Scania APS·MetroPT-3 수집/EDA
+│   ├── features/               # 엔진 ID 분리, 군집 정규화, 인과적 롤링/물리 피처
 │   ├── evaluation/             # PHM08 비대칭 점수, PR-AUC, 비용 지표, PSI 드리프트
-│   ├── training/               # 7·8종 모델 벤치마크(Optuna·블렌드), 31ch 잔차 1D-CNN/MLP
+│   ├── training/               # K-Fold, Scania/MetroPT-3 벤치마크, 61ch TCN+Attn/MLP
 │   └── serving/                # ONNX 변환/속도 측정, SHAP 기여도 및 PSI 분석
 ├── physics/
-│   ├── mjcf/factory_arm.xml    # 2자유도 관절 로봇팔 MuJoCo 모델
-│   ├── env.py                  # Gymnasium 환경 (health_index 열화 연동, 보상 셰이핑)
-│   ├── safety_filter.py        # 2차 HOCBF-QP 토크 안전 필터, 작업공간 PD 제어기
-│   └── benchmark_controllers.py# PD·PPO·SAC × Raw/HOCBF 6종 학습 및 평가
+│   ├── mjcf/                   # 2-DOF/3-DOF 로봇팔 MuJoCo 모델
+│   ├── env.py, env_3d.py       # 2D/3D Gymnasium 환경 (health_index·섭동 연동)
+│   ├── safety_filter*.py       # 강건·시간가변 HOCBF-QP 토크 안전 필터
+│   ├── benchmark_controllers.py# 2D PD·PPO·SAC × Raw/HOCBF 평가
+│   ├── benchmark_robust_and_inloop.py # Actor+Critic BC PPO·2D DR SAC 강건성
+│   └── train_3d_dr_and_eval.py # 3D DR SAC 미세조정 및 120회 섭동 평가
 ├── notebooks/
 │   └── train_physical_ai_gpu.ipynb # RTX 4060 Ti / Colab GPU 확장 학습 노트북
-├── backend/app/                # FastAPI 서버 (동적 ONNX 추론 + MuJoCo 시뮬레이션 API)
+├── backend/app/                # FastAPI 서버 (C-MAPSS/AI4I/Scania ONNX + MuJoCo API)
 ├── frontend/                   # React + TypeScript + Vite + Vanilla CSS 운영 콘솔
-├── docs/                       # EDA·벤치마크 리포트, ADR-001~004, 지표 JSON
+├── docs/                       # EDA·벤치마크 리포트, ADR-001~005, 지표 JSON
 └── tests/
     ├── test_pdm_pipeline.py
     ├── test_pdm_models_and_onnx.py
     ├── test_mujoco_env_and_cbf.py
     ├── test_phase5_upgrades.py
+    ├── test_phase7_real_datasets.py
     └── test_api_e2e.py
 ```
 
