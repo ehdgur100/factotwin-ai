@@ -9,25 +9,54 @@ import pandas as pd
 
 
 def compute_psi(expected: np.ndarray, actual: np.ndarray, *, bins: int = 10, eps: float = 1e-6) -> float:
-    exp_arr = np.asarray(expected, dtype=np.float64)
-    act_arr = np.asarray(actual, dtype=np.float64)
-    exp_arr = exp_arr[np.isfinite(exp_arr)]
-    act_arr = act_arr[np.isfinite(act_arr)]
-    if len(exp_arr) == 0 or len(act_arr) == 0:
+    exp = np.asarray(expected, dtype=np.float64)
+    act = np.asarray(actual, dtype=np.float64)
+    if len(exp) == 0 or len(act) == 0:
         return 0.0
 
-    quantiles = np.linspace(0.0, 1.0, bins + 1)
-    edges = np.unique(np.quantile(exp_arr, quantiles))
-    if len(edges) < 2:
+    exp_fin = exp[np.isfinite(exp)]
+    act_fin = act[np.isfinite(act)]
+    exp_miss = int(len(exp) - len(exp_fin))
+    act_miss = int(len(act) - len(act_fin))
+
+    uniq_exp = np.unique(exp_fin) if len(exp_fin) > 0 else np.array([], dtype=np.float64)
+    if len(uniq_exp) == 0 and exp_miss == 0:
         return 0.0
-    edges[0] = -np.inf
-    edges[-1] = np.inf
 
-    exp_counts, _ = np.histogram(exp_arr, bins=edges)
-    act_counts, _ = np.histogram(act_arr, bins=edges)
+    if len(uniq_exp) <= bins:
+        exp_counts_list = [int(np.sum(exp_fin == val)) for val in uniq_exp]
+        act_counts_list = [int(np.sum(act_fin == val)) for val in uniq_exp]
+        unseen_act = int(np.sum(~np.isin(act_fin, uniq_exp))) if len(act_fin) > 0 else 0
+        if unseen_act > 0:
+            exp_counts_list.append(0)
+            act_counts_list.append(unseen_act)
+        if exp_miss > 0 or act_miss > 0:
+            exp_counts_list.append(exp_miss)
+            act_counts_list.append(act_miss)
+        if len(exp_counts_list) < 2:
+            return 0.0
+        exp_counts = np.asarray(exp_counts_list, dtype=np.float64)
+        act_counts = np.asarray(act_counts_list, dtype=np.float64)
+    else:
+        edges = np.unique(np.quantile(exp_fin, np.linspace(0.0, 1.0, bins + 1)))
+        if len(edges) < 3:
+            lo = float(np.min(exp_fin))
+            hi = float(np.max(exp_fin))
+            if hi <= lo:
+                return 0.0
+            edges = np.linspace(lo, hi, bins + 1)
+        edges[0] = -np.inf
+        edges[-1] = np.inf
+        ec, _ = np.histogram(exp_fin, bins=edges)
+        ac, _ = np.histogram(act_fin, bins=edges)
+        exp_counts = ec.astype(np.float64)
+        act_counts = ac.astype(np.float64)
+        if exp_miss > 0 or act_miss > 0:
+            exp_counts = np.append(exp_counts, float(exp_miss))
+            act_counts = np.append(act_counts, float(act_miss))
 
-    exp_pct = np.clip(exp_counts / max(1, exp_counts.sum()), eps, 1.0)
-    act_pct = np.clip(act_counts / max(1, act_counts.sum()), eps, 1.0)
+    exp_pct = np.clip(exp_counts / max(1.0, float(len(exp))), eps, 1.0)
+    act_pct = np.clip(act_counts / max(1.0, float(len(act))), eps, 1.0)
     return float(np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct)))
 
 

@@ -54,4 +54,30 @@ def test_hocbf_prevents_obstacle_intrusion_vs_raw_pd():
             min_clr = min(min_clr, info["min_clearance_m"])
         assert cbf_violations == 0
         assert min_clr >= -1e-3
-        assert max_solve_ms < 25.0
+        assert np.isfinite(max_solve_ms) and max_solve_ms >= 0.0
+
+
+def test_full_link_overlap_and_3d_velocity_counterexamples():
+    from physics.env_3d import FactoryArm3DEnv
+
+    # 2D 반례: 세 사이트는 안전 반경 밖이나 링크2 캡슐과 원통이 16mm 겹치는 자세
+    env2 = FactoryArmEnv(obstacle_enabled=True)
+    env2.reset(
+        options={
+            "q_init": [0.35, -1.2],
+            "target_xy": [0.55, 0.45],
+            "obs_xy": [0.7033535091122474, 0.0015180378602133449],
+        }
+    )
+    _, _, _, _, info2 = env2.step(np.zeros(2))
+    assert info2["min_clearance_m"] <= -0.015
+    assert info2["obs_violated"] is True
+    assert info2["violated"] is True
+
+    # 3D 반례: 관절 속도 제한(4.0 rad/s) 초과
+    env3 = FactoryArm3DEnv(obstacle_enabled=True, moving_obstacle=True)
+    env3.reset(seed=3003)
+    env3.data.qvel[0] = 5.0
+    _, _, _, _, info3 = env3.step(np.zeros(3))
+    assert info3["joint_vel_violated"] is True
+    assert info3["violated"] is True

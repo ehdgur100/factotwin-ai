@@ -74,6 +74,7 @@ export const api = {
     obstacle_enabled: boolean
     moving_obstacle: boolean
     mass_scale?: number
+    damping_scale?: number
     robust_cbf?: boolean
   }) =>
     reqJson<Twin3DSimulateResult>('/api/twin/simulate-3d', {

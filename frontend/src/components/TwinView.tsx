@@ -19,6 +19,7 @@ interface TwinViewProps {
   seed: number
   healthIndex: number
   massScale: number
+  dampingScale: number
   robustCbf: boolean
   obstacleEnabled: boolean
   movingObstacle: boolean
@@ -27,6 +28,7 @@ interface TwinViewProps {
   onChangeSeed: (s: number) => void
   onChangeHealth: (h: number) => void
   onChangeMassScale: (m: number) => void
+  onChangeDampingScale: (d: number) => void
   onChangeRobustCbf: (enabled: boolean) => void
   onChangeObstacle: (enabled: boolean) => void
   onChangeMovingObstacle: (enabled: boolean) => void
@@ -35,6 +37,7 @@ interface TwinViewProps {
       controller: ControllerName
       healthIndex: number
       massScale: number
+      dampingScale: number
       robustCbf: boolean
     }>,
   ) => void
@@ -43,6 +46,7 @@ interface TwinViewProps {
       controller: Controller3DName
       healthIndex: number
       massScale: number
+      dampingScale: number
       robustCbf: boolean
       movingObstacle: boolean
     }>,
@@ -84,6 +88,7 @@ export function TwinView({
   seed,
   healthIndex,
   massScale,
+  dampingScale,
   robustCbf,
   obstacleEnabled,
   movingObstacle,
@@ -92,6 +97,7 @@ export function TwinView({
   onChangeSeed,
   onChangeHealth,
   onChangeMassScale,
+  onChangeDampingScale,
   onChangeRobustCbf,
   onChangeObstacle,
   onChangeMovingObstacle,
@@ -251,8 +257,8 @@ export function TwinView({
               </h2>
               <p className="panel-sub">
                 {mode === '3d'
-                  ? `링크1 0.42m · 링크2 0.38m · 장애물 반경 ${sim3dResult?.obs_radius ?? 0.11}m · 안전 반경 ${sim3dResult?.safe_radius ?? 0.15}m · 바닥 제한 z >= ${sim3dResult?.floor_z_min ?? 0.08}m`
-                  : `링크1 0.45m · 링크2 0.40m · 장애물 반경 ${simResult?.obs_radius ?? 0.10}m · 안전 반경 ${simResult?.safe_radius ?? 0.14}m · 질량 ${((simResult?.mass_scale ?? massScale) * 100).toFixed(0)}%`}
+                  ? `링크1 0.42m · 링크2 0.38m · 장애물 ${sim3dResult?.obs_radius ?? 0.11}m · 바닥 z >= ${sim3dResult?.floor_z_min ?? 0.08}m · 시드 ${sim3dResult?.seed ?? seed} · 질량 ${((sim3dResult?.mass_scale ?? massScale) * 100).toFixed(0)}% · 감쇠 ${((sim3dResult?.damping_scale ?? dampingScale) * 100).toFixed(0)}%`
+                  : `링크1 0.45m · 링크2 0.40m · 장애물 ${simResult?.obs_radius ?? 0.10}m · 시드 ${simResult?.seed ?? seed} · 질량 ${((simResult?.mass_scale ?? massScale) * 100).toFixed(0)}% · 감쇠 ${((simResult?.damping_scale ?? dampingScale) * 100).toFixed(0)}%`}
               </p>
             </div>
             {(cur2d || cur3d) && (
@@ -273,6 +279,17 @@ export function TwinView({
               </span>
             )}
           </div>
+          {(() => {
+            const activeRes = mode === '3d' ? sim3dResult : simResult
+            if (!activeRes?.fallback_used) return null
+            return (
+              <div className="inline-feedback" style={{ margin: '0 16px 8px' }}>
+                대체 실행: 요청 정책 {activeRes.requested_controller ?? activeRes.controller} → 실제 실행{' '}
+                {activeRes.executed_controller ?? activeRes.controller}
+                {activeRes.fallback_reason ? ` (${activeRes.fallback_reason})` : ''}
+              </div>
+            )
+          })()}
           <div className="panel-body">
             <div className="canvas-frame">
               {mode === '2d' ? (
@@ -542,11 +559,27 @@ export function TwinView({
               <input
                 id="input-mass-scale"
                 type="range"
-                min={0.8}
-                max={1.2}
+                min={0.7}
+                max={1.3}
                 step={0.05}
                 value={massScale}
                 onChange={(e) => onChangeMassScale(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="input-damping-scale" className="field-row">
+                <span>Sim-to-Real 감쇠 변동 (damping_scale)</span>
+                <span className="mono">{dampingScale.toFixed(2)}x</span>
+              </label>
+              <input
+                id="input-damping-scale"
+                type="range"
+                min={0.7}
+                max={1.3}
+                step={0.05}
+                value={dampingScale}
+                onChange={(e) => onChangeDampingScale(Number(e.target.value))}
               />
             </div>
 

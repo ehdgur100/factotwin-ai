@@ -40,6 +40,29 @@ dev = [
     "httpx>=0.27",
 ]
 
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+include-package-data = false
+packages = [
+    "app",
+    "app.api",
+    "app.services",
+    "ml",
+    "ml.data",
+    "ml.evaluation",
+    "ml.features",
+    "ml.serving",
+    "ml.training",
+    "physics",
+]
+
+[tool.setuptools.package-dir]
+"" = "."
+app = "backend/app"
+
 [tool.pytest.ini_options]
 pythonpath = ["backend", "."]
 testpaths = ["tests"]

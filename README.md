@@ -54,7 +54,7 @@ factotwin-ai/
 
 ### 2. Phase 2: 예지보전 모델 및 ONNX 서빙 ([`docs/BENCHMARK-phase2-pdm.md`](docs/BENCHMARK-phase2-pdm.md), [`docs/ADR-002-pdm-model-selection.md`](docs/ADR-002-pdm-model-selection.md))
 - C-MAPSS `FD001` RUL (7종 비교): 전체 최저 검증 오차 `gbdt_blend_ensemble`(`VAL RMSE 9.4729`, `TEST RMSE 11.4026`), 단일 ONNX 모델 `catboost`(`VAL RMSE 9.7101 -> 9.5756`, `TEST RMSE 11.4209`, ONNX `p99 0.2253ms`). `pytorch_1d_cnn_rul`은 31채널 팽창 잔차 구조 확장으로 `TEST RMSE 15.6807 -> 13.3662`, `PHM08 427.83 -> 233.54`(-45.4%) 개선(ONNX `p99 0.1332ms`, `8.59x`).
-- AI4I 2020 고장 분류 (8종 비교): Optuna 탐색을 추가한 `catboost`가 기존 `xgboost`를 교체(`VAL PR-AUC 0.82476 -> 0.87309`, `TEST PR-AUC 0.86263 -> 0.91410`, `비용/1k 497.5 -> 400.0`, `FN=2`, ONNX `p99 0.0396ms`, `8.08x`). `pytorch_mlp`도 `TEST PR-AUC 0.73211 -> 0.79177`로 상승.
+- AI4I 2020 고장 분류 (8종 비교): Optuna 탐색을 추가한 `catboost`가 기존 `xgboost`를 교체(`VAL PR-AUC 0.82476 -> 0.87309`, `TEST PR-AUC 0.86263 -> 0.91410`, ONNX `p99 0.0396ms`, `8.08x`). 운영 기준별 테스트 결과(미탐 비용 100, 오탐 비용 5 가정): 검증셋 비용 최적값 `0.051901`(API `INSPECT` 기본값) 기준 `FN=2 / FP=120 / 비용/1k 400.0`, `0.20` 기준 `FN=8 / FP=18 / 비용/1k 445.0`, API `STOP 0.65` 기준 `FN=14 / FP=5 / 비용/1k 712.5`. `pytorch_mlp`도 `TEST PR-AUC 0.73211 -> 0.79177`로 상승.
 
 ### 3. Phase 3: MuJoCo 로봇팔 제어 및 HOCBF 안전 필터 ([`docs/BENCHMARK-phase3-physical-ai.md`](docs/BENCHMARK-phase3-physical-ai.md), [`docs/ADR-003-control-and-safety-selection.md`](docs/ADR-003-control-and-safety-selection.md))
 - 고정 시드 30개 에피소드(정상 `health=1.0` 15회 + 열화 `health=0.45` 15회):
@@ -95,14 +95,17 @@ uv pip install --python .venv/bin/python -e ".[ml,physics,dev]"
 # 4) Phase 3: MuJoCo PPO(400k)/SAC(120k) 학습 및 제어기 6종 평가
 .venv/bin/python -m physics.benchmark_controllers
 
-# 5) Phase 5~7: 다중 조건 5-Fold·실측 산업 데이터·강건성·3D DR 벤치마크
+# 5) Phase 5~7: 다중 조건 5-Fold·실측 산업 데이터·강건성·3D 기본/DR 벤치마크
 .venv/bin/python -m ml.features.multi_cmapss
-.venv/bin/python -m ml.training.benchmark_cmapss_kfold --stage ALL
+# 개별 4개 서브셋(FD001~FD004)+통합 전체 실행은 소문자 --stage all (통합만 실행 시 --stage ALL)
+.venv/bin/python -m ml.training.benchmark_cmapss_kfold --stage all
 .venv/bin/python -m ml.data.download_real_industrial
 .venv/bin/python -m ml.training.benchmark_scania_aps --folds 0,1,2 --no-finalize
 .venv/bin/python -m ml.training.benchmark_scania_aps --folds 3,4
 .venv/bin/python -m ml.training.benchmark_metropt3
 .venv/bin/python -m physics.benchmark_robust_and_inloop
+# 3D DR 미세조정 전에 기본 정책(models/sac_arm3d.zip)을 먼저 학습합니다.
+.venv/bin/python -m physics.benchmark_3d
 .venv/bin/python -m physics.train_3d_dr_and_eval
 
 # 6) Phase 4: 프론트엔드 빌드 및 FastAPI 통합 서버 실행

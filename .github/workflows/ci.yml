@@ -19,6 +19,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
+          pip install --no-deps -e .
           pip install fastapi "uvicorn[standard]" "pydantic>=2.0" numpy scipy pandas pyarrow scikit-learn onnxruntime pillow httpx pytest mujoco gymnasium
           pip install torch --index-url https://download.pytorch.org/whl/cpu
 

@@ -134,7 +134,52 @@ def test_api_phase5_endpoints():
         assert d_rul["regimes"] == 6
         assert np.isfinite(d_rul["predicted_rul"])
 
-        # 도메인 랜덤화 SAC + 강건 HOCBF (2D)
+def test_twin_fallback_transparency_and_3d_damping_scale(tmp_path: Path):
+    from app.services.twin_service import TwinService
+
+    empty_svc = TwinService(models_dir=tmp_path)
+    r2 = empty_svc.simulate(
+        controller="sac_dr_cbf",
+        seed=1003,
+        health_index=0.45,
+        obstacle_enabled=True,
+        mass_scale=1.2,
+        damping_scale=0.8,
+        robust_cbf=True,
+    )
+    assert r2["requested_controller"] == "sac_dr_cbf"
+    assert r2["executed_controller"] == "pd_ik_cbf"
+    assert r2["fallback_used"] is True
+    assert r2["fallback_to_pd"] is True
+    assert r2["fallback_reason"]
+    assert r2["damping_scale"] == pytest.approx(0.8)
+
+    r3 = empty_svc.simulate_3d(
+        controller="sac3d_dr_cbf",
+        seed=4006,
+        health_index=0.45,
+        obstacle_enabled=True,
+        moving_obstacle=True,
+        mass_scale=1.2,
+        damping_scale=0.8,
+        robust_cbf=True,
+    )
+    assert r3["requested_controller"] == "sac3d_dr_cbf"
+    assert r3["executed_controller"] == "pd3d_cbf"
+    assert r3["fallback_used"] is True
+    assert r3["fallback_to_pd"] is True
+    assert r3["fallback_reason"]
+    assert r3["damping_scale"] == pytest.approx(0.8)
+    assert r3["summary"]["violation_steps"] == 0
+
+
+@pytest.mark.skipif(
+    not (ROOT_DIR / "models" / "sac_dr_factory_arm.zip").is_file()
+    or not (ROOT_DIR / "models" / "sac_arm3d.zip").is_file(),
+    reason="학습된 2D DR SAC 또는 3D SAC 정책(.zip) 파일이 없습니다.",
+)
+def test_api_phase5_trained_rl_policies():
+    with TestClient(app) as client:
         r_dr = client.post(
             "/api/twin/simulate",
             json={
@@ -148,9 +193,12 @@ def test_api_phase5_endpoints():
             },
         )
         assert r_dr.status_code == 200
-        assert r_dr.json()["summary"]["violation_steps"] == 0
+        d_dr = r_dr.json()
+        assert d_dr["fallback_used"] is False
+        assert d_dr["executed_controller"] == "sac_dr_cbf"
+        assert d_dr["summary"]["success"] is True
+        assert d_dr["summary"]["violation_steps"] == 0
 
-        # 3D 열화 + 혼합 섭동(seed=4006): 강건 HOCBF 활성화 시 위반 0건
         r3_rob = client.post(
             "/api/twin/simulate-3d",
             json={
@@ -160,8 +208,14 @@ def test_api_phase5_endpoints():
                 "obstacle_enabled": True,
                 "moving_obstacle": True,
                 "mass_scale": 1.2,
+                "damping_scale": 0.8,
                 "robust_cbf": True,
             },
         )
         assert r3_rob.status_code == 200
-        assert r3_rob.json()["summary"]["violation_steps"] == 0
+        d3 = r3_rob.json()
+        assert d3["fallback_used"] is False
+        assert d3["executed_controller"] == "sac3d_cbf"
+        assert d3["damping_scale"] == pytest.approx(0.8)
+        assert d3["summary"]["success"] is True
+        assert d3["summary"]["violation_steps"] == 0

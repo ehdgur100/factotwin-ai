@@ -42,6 +42,7 @@ export function App() {
   const [seed, setSeed] = useState(1003)
   const [healthIndex, setHealthIndex] = useState(1.0)
   const [massScale, setMassScale] = useState(1.0)
+  const [dampingScale, setDampingScale] = useState(1.0)
   const [robustCbf, setRobustCbf] = useState(false)
   const [obstacleEnabled, setObstacleEnabled] = useState(true)
   const [movingObstacle, setMovingObstacle] = useState(true)
@@ -59,6 +60,7 @@ export function App() {
         controller: ControllerName
         healthIndex: number
         massScale: number
+        dampingScale: number
         robustCbf: boolean
       }>,
     ) => {
@@ -71,6 +73,7 @@ export function App() {
           health_index: overrides?.healthIndex ?? healthIndex,
           obstacle_enabled: obstacleEnabled,
           mass_scale: overrides?.massScale ?? massScale,
+          damping_scale: overrides?.dampingScale ?? dampingScale,
           robust_cbf: overrides?.robustCbf ?? robustCbf,
         })
         setSimResult(res)
@@ -80,7 +83,7 @@ export function App() {
         setSimLoading(false)
       }
     },
-    [controller, seed, healthIndex, obstacleEnabled, massScale, robustCbf],
+    [controller, seed, healthIndex, obstacleEnabled, massScale, dampingScale, robustCbf],
   )
 
   const runSimulation3D = useCallback(
@@ -89,6 +92,7 @@ export function App() {
         controller: Controller3DName
         healthIndex: number
         massScale: number
+        dampingScale: number
         robustCbf: boolean
         movingObstacle: boolean
       }>,
@@ -98,11 +102,12 @@ export function App() {
       try {
         const res = await api.simulateTwin3D({
           controller: overrides?.controller ?? controller3d,
-          seed: seed < 3000 ? 3003 : seed,
+          seed,
           health_index: overrides?.healthIndex ?? healthIndex,
           obstacle_enabled: obstacleEnabled,
           moving_obstacle: overrides?.movingObstacle ?? movingObstacle,
           mass_scale: overrides?.massScale ?? massScale,
+          damping_scale: overrides?.dampingScale ?? dampingScale,
           robust_cbf: overrides?.robustCbf ?? robustCbf,
         })
         setSim3dResult(res)
@@ -112,14 +117,13 @@ export function App() {
         setSimLoading(false)
       }
     },
-    [controller3d, seed, healthIndex, obstacleEnabled, movingObstacle, massScale, robustCbf],
+    [controller3d, seed, healthIndex, obstacleEnabled, movingObstacle, massScale, dampingScale, robustCbf],
   )
 
   const handleChangeMode = useCallback(
     (nextMode: '2d' | '3d') => {
       setTwinMode(nextMode)
       if (nextMode === '3d') {
-        if (seed < 3000) setSeed(3003)
         if (!sim3dResult) {
           void runSimulation3D()
         }
@@ -140,6 +144,7 @@ export function App() {
         health_index: 1.0,
         obstacle_enabled: true,
         mass_scale: 1.0,
+        damping_scale: 1.0,
         robust_cbf: false,
       })
       .then(setSimResult)
@@ -259,6 +264,7 @@ export function App() {
               seed={seed}
               healthIndex={healthIndex}
               massScale={massScale}
+              dampingScale={dampingScale}
               robustCbf={robustCbf}
               obstacleEnabled={obstacleEnabled}
               movingObstacle={movingObstacle}
@@ -267,6 +273,7 @@ export function App() {
               onChangeSeed={setSeed}
               onChangeHealth={setHealthIndex}
               onChangeMassScale={setMassScale}
+              onChangeDampingScale={setDampingScale}
               onChangeRobustCbf={setRobustCbf}
               onChangeObstacle={setObstacleEnabled}
               onChangeMovingObstacle={setMovingObstacle}

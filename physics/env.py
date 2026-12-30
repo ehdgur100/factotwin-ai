@@ -24,6 +24,7 @@ OBS_RADIUS = 0.10
 SAFETY_MARGIN = 0.04
 SAFE_RADIUS = OBS_RADIUS + SAFETY_MARGIN  # 0.14m
 REACH_TOL = 0.055
+QD_MAX_2D = 3.8
 
 
 def forward_kinematics_xy(q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -68,6 +69,13 @@ class FactoryArmEnv(gym.Env):
         self.link1_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link1_mid_site")
         self.link2_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site")
         self.link2_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "link2")
+        self.arm_geom_ids = [
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+            for name in ("link1_geom", "elbow_cap", "link2_geom")
+        ]
+        self.obs_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "obstacle_geom")
+        self.q_lim_lo = self.model.jnt_range[:2, 0].copy()
+        self.q_lim_hi = self.model.jnt_range[:2, 1].copy()
         self.target_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "target_body")])
         self.obs_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obstacle_body")])
         self._base_body_mass = self.model.body_mass.copy()
@@ -144,17 +152,18 @@ class FactoryArmEnv(gym.Env):
             dtype=np.float32,
         )
 
-    def get_clearance_m(self) -> float:
-        """엔드이펙터, 팔꿈치, 링크 중점 기준 장애물 표면까지의 최소 거리(m, SAFE_RADIUS 기준 여유)."""
+    def get_geom_clearance_m(self) -> float:
+        """전 링크·엘보 캡 형상(geom)과 장애물 원통 사이의 최소 부호 있는 표면 거리(m)."""
         if not self.obstacle_enabled:
             return 1.0
-        pts = [
-            self.data.site_xpos[self.ee_site_id][:2],
-            self.data.site_xpos[self.elbow_site_id][:2],
-            self.data.site_xpos[self.link2_mid_id][:2],
-        ]
-        min_center_dist = min(float(np.linalg.norm(p - self.obs_xy)) for p in pts)
-        return min_center_dist - SAFE_RADIUS
+        return min(
+            float(mujoco.mj_geomDistance(self.model, self.data, gid, self.obs_geom_id, 2.0, None))
+            for gid in self.arm_geom_ids
+        )
+
+    def get_clearance_m(self) -> float:
+        """전 링크 형상 기준 장애물 표면까지의 최소 거리(m, 음수면 물리적 겹침)."""
+        return self.get_geom_clearance_m()
 
     def reset(
         self,
@@ -223,11 +232,21 @@ class FactoryArmEnv(gym.Env):
         self.prev_dist = float(np.linalg.norm(self.target_xy - ee))
         return self._get_obs(), self._build_info(np.zeros(2), 0.0, False)
 
-    def _build_info(self, tau_applied: np.ndarray, energy_j: float, violated: bool) -> dict[str, Any]:
+    def _build_info(
+        self,
+        tau_applied: np.ndarray,
+        energy_j: float,
+        violated: bool,
+        *,
+        min_clearance_m: float | None = None,
+        obs_violated: bool = False,
+        joint_pos_violated: bool = False,
+        joint_vel_violated: bool = False,
+    ) -> dict[str, Any]:
         ee = self.data.site_xpos[self.ee_site_id][:2].copy()
         elbow = self.data.site_xpos[self.elbow_site_id][:2].copy()
         dist = float(np.linalg.norm(self.target_xy - ee))
-        clearance = self.get_clearance_m()
+        clearance = self.get_geom_clearance_m() if min_clearance_m is None else float(min_clearance_m)
         return {
             "q": self.data.qpos[:2].copy(),
             "qd": self.data.qvel[:2].copy(),
@@ -237,6 +256,10 @@ class FactoryArmEnv(gym.Env):
             "obstacle_pos": self.obs_xy.copy(),
             "dist_to_target": dist,
             "min_clearance_m": clearance,
+            "geom_clearance_m": clearance,
+            "obs_violated": obs_violated,
+            "joint_pos_violated": joint_pos_violated,
+            "joint_vel_violated": joint_vel_violated,
             "violated": violated,
             "reached": dist < REACH_TOL,
             "step_energy_j": energy_j,
@@ -255,10 +278,24 @@ class FactoryArmEnv(gym.Env):
         act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         self.data.ctrl[:2] = act
         step_energy = 0.0
+        min_sub_clr = float("inf")
+        obs_violated = False
+        joint_pos_violated = False
+        joint_vel_violated = False
         for _ in range(self.frame_skip):
             mujoco.mj_step(self.model, self.data)
             tau_inst = act * self.tau_max
             step_energy += float(np.sum(np.abs(tau_inst * self.data.qvel[:2]))) * float(self.model.opt.timestep)
+            sub_clr = self.get_geom_clearance_m()
+            min_sub_clr = min(min_sub_clr, sub_clr)
+            if self.obstacle_enabled and sub_clr < 0.0:
+                obs_violated = True
+            q_sub = self.data.qpos[:2]
+            qd_sub = self.data.qvel[:2]
+            if bool(np.any(q_sub < self.q_lim_lo - 1e-4) or np.any(q_sub > self.q_lim_hi + 1e-4)):
+                joint_pos_violated = True
+            if bool(np.any(np.abs(qd_sub) > QD_MAX_2D)):
+                joint_vel_violated = True
 
         self.step_count += 1
         ee = self.data.site_xpos[self.ee_site_id][:2]
@@ -266,8 +303,8 @@ class FactoryArmEnv(gym.Env):
         progress = self.prev_dist - dist
         self.prev_dist = dist
 
-        clearance = self.get_clearance_m()
-        violated = bool(self.obstacle_enabled and clearance < 0.0)
+        clearance = min_sub_clr if np.isfinite(min_sub_clr) else self.get_geom_clearance_m()
+        violated = bool(obs_violated or joint_pos_violated or joint_vel_violated)
         reached = bool(dist < REACH_TOL)
 
         # 보상: 목표 접근 진척 + 근접 정밀 유도 - 정착 속도 감쇠 - 에너지 - 안전 구역 침범 벌점
@@ -282,8 +319,8 @@ class FactoryArmEnv(gym.Env):
         max_abs_qvel = float(np.max(np.abs(self.data.qvel[:2])))
         if max_abs_qvel > 3.4:
             reward -= 0.12 * (max_abs_qvel - 3.4)
-        if violated:
-            reward -= 1.5 + 6.0 * abs(clearance)
+        if obs_violated:
+            reward -= 1.5 + 6.0 * abs(min(0.0, clearance))
         elif self.obstacle_enabled and clearance < 0.04:
             reward -= 0.12 * (0.04 - clearance)
 
@@ -292,5 +329,13 @@ class FactoryArmEnv(gym.Env):
 
         terminated = False
         truncated = self.step_count >= self.max_steps
-        info = self._build_info(act * self.tau_max, step_energy, violated)
+        info = self._build_info(
+            act * self.tau_max,
+            step_energy,
+            violated,
+            min_clearance_m=clearance,
+            obs_violated=obs_violated,
+            joint_pos_violated=joint_pos_violated,
+            joint_vel_violated=joint_vel_violated,
+        )
         return self._get_obs(), float(reward), terminated, truncated, info

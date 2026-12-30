@@ -84,10 +84,39 @@ def test_api_phase7_scania_and_sac3d_dr():
                 "obstacle_enabled": True,
                 "moving_obstacle": True,
                 "mass_scale": 1.2,
+                "damping_scale": 0.8,
                 "robust_cbf": True,
             },
         )
         assert r3_dr.status_code == 200
         d3 = r3_dr.json()
-        assert d3["controller"] == "sac3d_dr_cbf"
+        assert d3["requested_controller"] == "sac3d_dr_cbf"
+        assert d3["damping_scale"] == 0.8
+        assert d3["summary"]["violation_steps"] == 0
+
+
+def test_phase7_trained_sac3d_dr_policy():
+    import pytest
+
+    if not (ROOT_DIR / "models" / "sac_arm3d_dr.zip").is_file():
+        pytest.skip("학습된 3D DR SAC 정책(models/sac_arm3d_dr.zip) 파일이 없습니다.")
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/twin/simulate-3d",
+            json={
+                "controller": "sac3d_dr_cbf",
+                "seed": 4006,
+                "health_index": 0.45,
+                "obstacle_enabled": True,
+                "moving_obstacle": True,
+                "mass_scale": 1.2,
+                "damping_scale": 0.8,
+                "robust_cbf": True,
+            },
+        )
+        assert res.status_code == 200
+        d3 = res.json()
+        assert d3["fallback_used"] is False
+        assert d3["executed_controller"] == "sac3d_dr_cbf"
+        assert d3["summary"]["success"] is True
         assert d3["summary"]["violation_steps"] == 0

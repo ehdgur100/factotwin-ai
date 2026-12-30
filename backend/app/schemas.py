@@ -41,6 +41,8 @@ class FailurePredictOut(BaseModel):
     failure_probability: float
     decision: str
     risk_level: str
+    threshold_inspect: float
+    threshold_stop: float
     physics_features: dict[str, float]
     runtime: str
     inference_latency_ms: float
@@ -108,4 +110,5 @@ class Twin3DSimulateIn(BaseModel):
     obstacle_enabled: bool = True
     moving_obstacle: bool = True
     mass_scale: float = Field(default=1.0, ge=0.7, le=1.3)
+    damping_scale: float = Field(default=1.0, ge=0.7, le=1.3)
     robust_cbf: bool = False

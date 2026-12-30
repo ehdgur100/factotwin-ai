@@ -15,7 +15,7 @@ import mujoco
 import numpy as np
 from scipy.optimize import minimize
 
-from physics.env import BASE_DAMPING, BASE_GEAR, FactoryArmEnv, MJCF_PATH, SAFE_RADIUS
+from physics.env import BASE_DAMPING, BASE_GEAR, FactoryArmEnv, MJCF_PATH, QD_MAX_2D, SAFE_RADIUS
 
 
 class PdTaskSpaceController:
@@ -44,19 +44,20 @@ class PdTaskSpaceController:
 
 
 class CbfSafetyFilter:
-    """실시간 HOCBF-QP 토크 안전 필터 (명목 모델 분리 + 강건 외란 여유 지원)."""
+    """실시간 HOCBF-QP 토크 안전 필터 (전 링크 형상 거리 + 명목 모델 분리 + 강건 외란 여유)."""
 
     def __init__(
         self,
         model: mujoco.MjModel,
         *,
         safe_radius: float = SAFE_RADIUS,
+        surface_margin_m: float = 0.015,
         obs_k1: float = 4.5,
         obs_k2: float = 5.5,
         joint_k1: float = 5.0,
         joint_k2: float = 6.0,
         vel_k: float = 7.0,
-        qd_max: float = 3.8,
+        qd_max: float = QD_MAX_2D,
         slack_weight: float = 2e4,
         use_nominal_model: bool = True,
         robust_disturbance_bound: float = 0.0,
@@ -66,6 +67,7 @@ class CbfSafetyFilter:
         self.use_nominal_model = use_nominal_model
         self.robust_disturbance_bound = float(max(0.0, robust_disturbance_bound))
         self.extra_margin_m = float(max(0.0, extra_margin_m))
+        self.surface_margin_m = float(max(0.0, surface_margin_m))
         self.maxiter = int(maxiter)
 
         if use_nominal_model:
@@ -87,6 +89,11 @@ class CbfSafetyFilter:
         self.qd_max = qd_max
         self.slack_weight = slack_weight
 
+        self.arm_geom_ids = [
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+            for name in ("link1_geom", "elbow_cap", "link2_geom")
+        ]
+        self.obs_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "obstacle_geom")
         self.site_ids = [
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "ee_site"),
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site"),
@@ -95,44 +102,52 @@ class CbfSafetyFilter:
         self.q_min = self.model.jnt_range[:2, 0].copy() + 0.05
         self.q_max = self.model.jnt_range[:2, 1].copy() - 0.05
 
-    def _site_jac_and_jdot_qd(self, site_id: int, q: np.ndarray, qd: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _point_jac_and_jdot_qd(
+        self,
+        body_id: int,
+        p_local: np.ndarray,
+        q: np.ndarray,
+        qd: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
         eps = 1e-5
         d = self._scratch
         d.qpos[:2] = q
         d.qvel[:2] = qd
         mujoco.mj_kinematics(self.model, d)
         mujoco.mj_comPos(self.model, d)
-        pos = d.site_xpos[site_id][:2].copy()
+        pw = d.xpos[body_id] + d.xmat[body_id].reshape(3, 3) @ p_local
         jac = np.zeros((3, self.model.nv), dtype=np.float64)
-        mujoco.mj_jacSite(self.model, d, jac, None, site_id)
+        mujoco.mj_jac(self.model, d, jac, None, pw, body_id)
         J = jac[:2, :2].copy()
 
-        # 중심 유한차분으로 Jdot @ qd 계산 (O(eps^2) 정확도, MuJoCo 버전 독립적)
         d.qpos[:2] = q + eps * qd
         mujoco.mj_kinematics(self.model, d)
         mujoco.mj_comPos(self.model, d)
+        pwp = d.xpos[body_id] + d.xmat[body_id].reshape(3, 3) @ p_local
         jp = np.zeros((3, self.model.nv), dtype=np.float64)
-        mujoco.mj_jacSite(self.model, d, jp, None, site_id)
+        mujoco.mj_jac(self.model, d, jp, None, pwp, body_id)
 
         d.qpos[:2] = q - eps * qd
         mujoco.mj_kinematics(self.model, d)
         mujoco.mj_comPos(self.model, d)
+        pwm = d.xpos[body_id] + d.xmat[body_id].reshape(3, 3) @ p_local
         jm = np.zeros((3, self.model.nv), dtype=np.float64)
-        mujoco.mj_jacSite(self.model, d, jm, None, site_id)
+        mujoco.mj_jac(self.model, d, jm, None, pwm, body_id)
 
         jdot_qd = ((jp[:2, :2] - jm[:2, :2]) / (2.0 * eps)) @ qd
-        return pos, J, jdot_qd
+        return J, jdot_qd
 
     def _build_constraints(self, env: FactoryArmEnv) -> tuple[np.ndarray, np.ndarray]:
         """선형 안전 제약 A @ tau >= b 를 구성합니다."""
         if self.use_nominal_model and self._nom_model is not None and self._nom_data is not None:
             model, data = self._nom_model, self._nom_data
-            # 실제 플랜트 섭동(질량/마찰/페이로드)은 모르는 상태를 가정하고 명목 건강도만 동기화합니다.
+            # 실제 플랜트 섭동(질량/마찰/페이로드)은 모르는 상태를 가정하고 명목 건강도·장애물 위치만 동기화합니다.
             h_idx = float(np.clip(env.health_index, 0.1, 1.0))
             model.actuator_gear[:, 0] = BASE_GEAR * (0.45 + 0.55 * h_idx)
             model.dof_damping[:] = BASE_DAMPING * (1.0 + (1.0 - h_idx) * 1.0)
             data.qpos[:] = env.data.qpos[:]
             data.qvel[:] = env.data.qvel[:]
+            data.mocap_pos[:] = env.data.mocap_pos[:]
             mujoco.mj_forward(model, data)
         else:
             model, data = env.model, env.data
@@ -151,21 +166,38 @@ class CbfSafetyFilter:
         b_vals: list[float] = []
         d_max = self.robust_disturbance_bound
 
-        # 1) 장애물 회피 2차 HOCBF (엔드이펙터, 링크2 중점, 팔꿈치)
+        # 1) 전 링크·엘보 캡 형상 최근접점 기반 2차 HOCBF
         if env.obstacle_enabled:
             k_sum = self.obs_k1 + self.obs_k2
             k_prod = self.obs_k1 * self.obs_k2
-            r_eff = self.safe_radius + self.extra_margin_m
-            r2 = r_eff ** 2
-            for sid in self.site_ids:
-                pos, J, jdot_qd = self._site_jac_and_jdot_qd(sid, q, qd)
-                e = pos - env.obs_xy
+            margin = self.surface_margin_m + self.extra_margin_m
+            fromto = np.zeros(6, dtype=np.float64)
+            for gid in self.arm_geom_ids:
+                d_signed = float(mujoco.mj_geomDistance(model, data, gid, self.obs_geom_id, 2.0, fromto))
+                p_arm = fromto[:3].copy()
+                p_obs = fromto[3:].copy()
+                diff = p_arm[:2] - p_obs[:2]
+                norm_d = float(np.linalg.norm(diff))
+                if d_signed > 1e-9 and norm_d > 1e-9:
+                    n = diff / norm_d
+                elif d_signed < -1e-9 and norm_d > 1e-9:
+                    # 겹침 시 fromto(p_arm - p_obs)가 장애물 중심을 향하므로 부호를 반전합니다.
+                    n = -diff / norm_d
+                else:
+                    vec = p_arm[:2] - env.obs_xy[:2]
+                    n = vec / max(float(np.linalg.norm(vec)), 1e-9)
+
+                body_id = int(model.geom_bodyid[gid])
+                r_body = data.xmat[body_id].reshape(3, 3)
+                p_local = r_body.T @ (p_arm - data.xpos[body_id])
+                J, jdot_qd = self._point_jac_and_jdot_qd(body_id, p_local, q, qd)
+
                 v = J @ qd
-                h = float(np.dot(e, e) - r2)
-                h_dot = float(2.0 * np.dot(e, v))
-                a_row = 2.0 * (e @ J @ M_inv)
-                drift = 2.0 * float(np.dot(v, v)) + 2.0 * float(np.dot(e, J @ qacc_drift + jdot_qd))
-                robust_tighten = 2.0 * float(np.linalg.norm(J.T @ e)) * d_max if d_max > 0.0 else 0.0
+                h = d_signed - margin
+                h_dot = float(np.dot(n, v))
+                a_row = (n @ J) @ M_inv
+                drift = float(np.dot(n, J @ qacc_drift + jdot_qd))
+                robust_tighten = float(np.linalg.norm(J.T @ n)) * d_max if d_max > 0.0 else 0.0
                 rhs = -(drift + k_sum * h_dot + k_prod * h) + robust_tighten
                 A_rows.append(a_row)
                 b_vals.append(rhs)
@@ -184,9 +216,9 @@ class CbfSafetyFilter:
         # 3) 관절 속도 한계 1차 CBF
         for i in range(2):
             A_rows.append(M_inv[i].copy())
-            b_vals.append(-float(qacc_drift[i]) - self.vel_k * float(qd[i] + self.qd_max))
+            b_vals.append(-float(qacc_drift[i]) - self.vel_k * float(qd[i] + self.qd_max) + d_max)
             A_rows.append(-M_inv[i].copy())
-            b_vals.append(float(qacc_drift[i]) - self.vel_k * float(self.qd_max - qd[i]))
+            b_vals.append(float(qacc_drift[i]) - self.vel_k * float(self.qd_max - qd[i]) + d_max)
 
         A = np.vstack(A_rows)
         b = np.asarray(b_vals, dtype=np.float64)

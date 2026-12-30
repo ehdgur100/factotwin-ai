@@ -64,17 +64,50 @@ ANALOG_COLS = ["TP2", "TP3", "H1", "DV_pressure", "Reservoirs", "Oil_temperature
 DIGITAL_COLS = ["COMP", "DV_eletric", "Towers", "MPG", "LPS", "Pressure_switch", "Oil_level", "Caudal_impulses"]
 
 
-def _compute_psi(ref: np.ndarray, cur: np.ndarray, bins: int = 10) -> float:
-    qs = np.linspace(0.0, 1.0, bins + 1)
-    edges = np.unique(np.quantile(ref, qs))
-    if len(edges) < 3:
+def _compute_psi(ref: np.ndarray, cur: np.ndarray, bins: int = 10, eps: float = 1e-6) -> float:
+    exp = np.asarray(ref, dtype=np.float64)
+    act = np.asarray(cur, dtype=np.float64)
+    if len(exp) == 0 or len(act) == 0:
         return 0.0
-    edges[0] = -np.inf
-    edges[-1] = np.inf
-    r_cnt, _ = np.histogram(ref, bins=edges)
-    c_cnt, _ = np.histogram(cur, bins=edges)
-    r_p = np.clip(r_cnt / max(1, len(ref)), 1e-5, 1.0)
-    c_p = np.clip(c_cnt / max(1, len(cur)), 1e-5, 1.0)
+    exp_fin = exp[np.isfinite(exp)]
+    act_fin = act[np.isfinite(act)]
+    exp_miss = int(len(exp) - len(exp_fin))
+    act_miss = int(len(act) - len(act_fin))
+    uniq_exp = np.unique(exp_fin) if len(exp_fin) > 0 else np.array([], dtype=np.float64)
+    if len(uniq_exp) == 0 and exp_miss == 0:
+        return 0.0
+    if len(uniq_exp) <= bins:
+        r_list = [int(np.sum(exp_fin == v)) for v in uniq_exp]
+        c_list = [int(np.sum(act_fin == v)) for v in uniq_exp]
+        unseen = int(np.sum(~np.isin(act_fin, uniq_exp))) if len(act_fin) > 0 else 0
+        if unseen > 0:
+            r_list.append(0)
+            c_list.append(unseen)
+        if exp_miss > 0 or act_miss > 0:
+            r_list.append(exp_miss)
+            c_list.append(act_miss)
+        if len(r_list) < 2:
+            return 0.0
+        r_cnt = np.asarray(r_list, dtype=np.float64)
+        c_cnt = np.asarray(c_list, dtype=np.float64)
+    else:
+        edges = np.unique(np.quantile(exp_fin, np.linspace(0.0, 1.0, bins + 1)))
+        if len(edges) < 3:
+            lo, hi = float(np.min(exp_fin)), float(np.max(exp_fin))
+            if hi <= lo:
+                return 0.0
+            edges = np.linspace(lo, hi, bins + 1)
+        edges[0] = -np.inf
+        edges[-1] = np.inf
+        rc_h, _ = np.histogram(exp_fin, bins=edges)
+        cc_h, _ = np.histogram(act_fin, bins=edges)
+        r_cnt = rc_h.astype(np.float64)
+        c_cnt = cc_h.astype(np.float64)
+        if exp_miss > 0 or act_miss > 0:
+            r_cnt = np.append(r_cnt, float(exp_miss))
+            c_cnt = np.append(c_cnt, float(act_miss))
+    r_p = np.clip(r_cnt / max(1.0, float(len(exp))), eps, 1.0)
+    c_p = np.clip(c_cnt / max(1.0, float(len(act))), eps, 1.0)
     return float(np.sum((c_p - r_p) * np.log(c_p / r_p)))
 
 

@@ -97,6 +97,20 @@ class PdmService:
         self.cmapss_sess = _create_ort_session(self.cmapss_path)
         self.cmapss_multi_sess = _create_ort_session(self.cmapss_multi_path)
         self.ai4i_sess = _create_ort_session(self.ai4i_path)
+        self.ai4i_threshold_inspect = 0.051901
+        self.ai4i_threshold_stop = 0.65
+        pdm_bench_path = ARTIFACTS_DIR / "phase2_pdm_benchmark.json"
+        if pdm_bench_path.is_file():
+            try:
+                pbench = json.loads(pdm_bench_path.read_text(encoding="utf-8"))
+                ai_track = pbench.get("tracks", {}).get("ai4i2020_failure", {})
+                target_name = ai_track.get("best_gbdt_model")
+                for m in ai_track.get("models", []):
+                    if m.get("model") == target_name and m.get("threshold_cost") is not None:
+                        self.ai4i_threshold_inspect = float(m["threshold_cost"])
+                        break
+            except Exception:
+                pass
 
         payload = json.loads(SAMPLE_ENGINES_PATH.read_text(encoding="utf-8"))
         self.cmapss_feature_cols: list[str] = payload["feature_cols"]
@@ -271,10 +285,12 @@ class PdmService:
             runtime = "Physics Rule Fallback"
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
-        if prob >= 0.65:
+        thr_inspect = float(self.ai4i_threshold_inspect)
+        thr_stop = float(self.ai4i_threshold_stop)
+        if prob >= thr_stop:
             decision = "STOP"
             risk = "즉시 정지"
-        elif prob >= 0.20:
+        elif prob >= thr_inspect:
             decision = "INSPECT"
             risk = "점검 필요"
         else:
@@ -285,6 +301,8 @@ class PdmService:
             "failure_probability": round(prob, 5),
             "decision": decision,
             "risk_level": risk,
+            "threshold_inspect": round(thr_inspect, 6),
+            "threshold_stop": round(thr_stop, 6),
             "physics_features": {
                 "temp_diff_k": round(temp_diff, 2),
                 "mech_power_w": round(mech_power, 1),

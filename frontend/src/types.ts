@@ -78,6 +78,8 @@ export interface FailurePredictResult {
   failure_probability: number
   decision: string
   risk_level: string
+  threshold_inspect?: number
+  threshold_stop?: number
   physics_features: {
     temp_diff_k: number
     mech_power_w: number
@@ -101,7 +103,11 @@ export interface TwinFrame {
 
 export interface TwinSimulateResult {
   controller: ControllerName
+  requested_controller?: ControllerName
+  executed_controller?: ControllerName
+  fallback_used?: boolean
   fallback_to_pd: boolean
+  fallback_reason?: string | null
   seed: number
   health_index: number
   mass_scale?: number
@@ -116,9 +122,15 @@ export interface TwinSimulateResult {
   obstacle_pos: [number, number]
   summary: {
     success: boolean
+    settled_success?: boolean
+    settled_steps?: number
     final_dist_m: number
     ever_violated: boolean
     violation_steps: number
+    obs_violation_steps?: number
+    floor_violation_steps?: number
+    joint_pos_violation_steps?: number
+    joint_vel_violation_steps?: number
     min_clearance_m: number
     energy_j: number
     steps: number
@@ -144,10 +156,15 @@ export interface Twin3DFrame {
 
 export interface Twin3DSimulateResult {
   controller: Controller3DName
+  requested_controller?: Controller3DName
+  executed_controller?: Controller3DName
+  fallback_used?: boolean
   fallback_to_pd: boolean
+  fallback_reason?: string | null
   seed: number
   health_index: number
   mass_scale: number
+  damping_scale?: number
   robust_cbf: boolean
   obstacle_enabled: boolean
   moving_obstacle: boolean
@@ -159,9 +176,15 @@ export interface Twin3DSimulateResult {
   target_pos: [number, number, number]
   summary: {
     success: boolean
+    settled_success?: boolean
+    settled_steps?: number
     final_dist_m: number
     ever_violated: boolean
     violation_steps: number
+    obs_violation_steps?: number
+    floor_violation_steps?: number
+    joint_pos_violation_steps?: number
+    joint_vel_violation_steps?: number
     min_clearance_m: number
     energy_j: number
     steps: number

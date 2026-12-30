@@ -118,6 +118,7 @@ def simulate_twin_3d(body: Twin3DSimulateIn, request: Request) -> dict[str, Any]
         obstacle_enabled=body.obstacle_enabled,
         moving_obstacle=body.moving_obstacle,
         mass_scale=body.mass_scale,
+        damping_scale=body.damping_scale,
         robust_cbf=body.robust_cbf,
     )
 

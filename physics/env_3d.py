@@ -26,6 +26,7 @@ SAFETY_MARGIN_3D = 0.04
 SAFE_RADIUS_3D = OBS_RADIUS_3D + SAFETY_MARGIN_3D  # 0.15m
 FLOOR_Z_MIN = 0.08
 REACH_TOL_3D = 0.065
+QD_MAX_3D = 4.0
 
 
 class FactoryArm3DEnv(gym.Env):
@@ -59,6 +60,14 @@ class FactoryArm3DEnv(gym.Env):
         self.elbow_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "elbow_site")
         self.link2_mid_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "link2_mid_site")
         self.ee_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "ee_site")
+        self.arm_geom_ids = [
+            mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+            for name in ("link1_geom", "elbow_cap", "link2_geom")
+        ]
+        self.obs_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "obstacle_geom")
+        self.table_geom_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "table")
+        self.q_lim_lo = self.model.jnt_range[:3, 0].copy()
+        self.q_lim_hi = self.model.jnt_range[:3, 1].copy()
         self.target_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "target_body")])
         self.obs_mocap_id = int(self.model.body_mocapid[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obstacle_body")])
         self._base_body_mass = self.model.body_mass.copy()
@@ -132,19 +141,33 @@ class FactoryArm3DEnv(gym.Env):
             ]
         ).astype(np.float32)
 
-    def get_clearance_m(self) -> float:
-        """엔드이펙터·팔꿈치·링크2 중점 기준 이동 장애물 및 바닥 최소 여유 거리(m)."""
-        floor_clr = min(
+    def get_geom_clearance_m(self) -> float:
+        """전 링크·엘보 캡 형상(geom)과 이동 구형 장애물 사이의 최소 부호 있는 표면 거리(m)."""
+        if not self.obstacle_enabled:
+            return 1.0
+        return min(
+            float(mujoco.mj_geomDistance(self.model, self.data, gid, self.obs_geom_id, 2.0, None))
+            for gid in self.arm_geom_ids
+        )
+
+    def get_floor_clearance_m(self) -> float:
+        """전 링크 형상(table 거리) 및 주요 지점(FLOOR_Z_MIN) 기준 바닥 최소 여유(m)."""
+        site_clr = min(
             float(self.data.site_xpos[sid][2] - FLOOR_Z_MIN)
             for sid in (self.ee_site_id, self.elbow_site_id, self.link2_mid_id)
         )
+        geom_clr = min(
+            float(mujoco.mj_geomDistance(self.model, self.data, gid, self.table_geom_id, 2.0, None))
+            for gid in self.arm_geom_ids
+        )
+        return min(site_clr, geom_clr)
+
+    def get_clearance_m(self) -> float:
+        """전 링크 형상 기준 이동 장애물 및 바닥 최소 여유 거리(m, 음수면 겹침/바닥 침범)."""
+        floor_clr = self.get_floor_clearance_m()
         if not self.obstacle_enabled:
             return floor_clr
-        obs_clr = min(
-            float(np.linalg.norm(self.data.site_xpos[sid] - self.obs_pos)) - SAFE_RADIUS_3D
-            for sid in (self.ee_site_id, self.elbow_site_id, self.link2_mid_id)
-        )
-        return min(obs_clr, floor_clr)
+        return min(self.get_geom_clearance_m(), floor_clr)
 
     def reset(
         self,
@@ -201,10 +224,21 @@ class FactoryArm3DEnv(gym.Env):
         self.prev_dist = float(np.linalg.norm(self.target_xyz - ee))
         return self._get_obs(), self._build_info(np.zeros(3), 0.0, False)
 
-    def _build_info(self, tau_applied: np.ndarray, energy_j: float, violated: bool) -> dict[str, Any]:
+    def _build_info(
+        self,
+        tau_applied: np.ndarray,
+        energy_j: float,
+        violated: bool,
+        *,
+        min_clearance_m: float | None = None,
+        obs_violated: bool = False,
+        floor_violated: bool = False,
+        joint_pos_violated: bool = False,
+        joint_vel_violated: bool = False,
+    ) -> dict[str, Any]:
         ee = self.data.site_xpos[self.ee_site_id].copy()
         dist = float(np.linalg.norm(self.target_xyz - ee))
-        clr = self.get_clearance_m()
+        clr = self.get_clearance_m() if min_clearance_m is None else float(min_clearance_m)
         return {
             "q": self.data.qpos[:3].copy(),
             "qd": self.data.qvel[:3].copy(),
@@ -216,6 +250,11 @@ class FactoryArm3DEnv(gym.Env):
             "obstacle_vel": self.obs_vel.copy(),
             "dist_to_target": dist,
             "min_clearance_m": clr,
+            "geom_clearance_m": clr,
+            "obs_violated": obs_violated,
+            "floor_violated": floor_violated,
+            "joint_pos_violated": joint_pos_violated,
+            "joint_vel_violated": joint_vel_violated,
             "violated": violated,
             "reached": dist < REACH_TOL_3D,
             "step_energy_j": energy_j,
@@ -233,6 +272,11 @@ class FactoryArm3DEnv(gym.Env):
         act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         self.data.ctrl[:3] = act
         step_energy = 0.0
+        min_sub_clr = float("inf")
+        obs_violated = False
+        floor_violated = False
+        joint_pos_violated = False
+        joint_vel_violated = False
         t_base = self.step_count * self.dt
         for sub_i in range(self.frame_skip):
             t_cur = t_base + sub_i * float(self.model.opt.timestep)
@@ -241,6 +285,21 @@ class FactoryArm3DEnv(gym.Env):
             tau_inst = act * self.tau_max
             step_energy += float(np.sum(np.abs(tau_inst * self.data.qvel[:3]))) * float(self.model.opt.timestep)
 
+            obs_clr = self.get_geom_clearance_m()
+            floor_clr = self.get_floor_clearance_m()
+            sub_clr = min(obs_clr, floor_clr) if self.obstacle_enabled else floor_clr
+            min_sub_clr = min(min_sub_clr, sub_clr)
+            if self.obstacle_enabled and obs_clr < 0.0:
+                obs_violated = True
+            if floor_clr < 0.0:
+                floor_violated = True
+            q_sub = self.data.qpos[:3]
+            qd_sub = self.data.qvel[:3]
+            if bool(np.any(q_sub < self.q_lim_lo - 1e-4) or np.any(q_sub > self.q_lim_hi + 1e-4)):
+                joint_pos_violated = True
+            if bool(np.any(np.abs(qd_sub) > QD_MAX_3D)):
+                joint_vel_violated = True
+
         self.step_count += 1
         self._sync_obstacle(self.step_count * self.dt)
         ee = self.data.site_xpos[self.ee_site_id]
@@ -248,8 +307,8 @@ class FactoryArm3DEnv(gym.Env):
         progress = self.prev_dist - dist
         self.prev_dist = dist
 
-        clr = self.get_clearance_m()
-        violated = bool(clr < 0.0)
+        clr = min_sub_clr if np.isfinite(min_sub_clr) else self.get_clearance_m()
+        violated = bool(obs_violated or floor_violated or joint_pos_violated or joint_vel_violated)
         reached = bool(dist < REACH_TOL_3D)
 
         reward = (
@@ -263,13 +322,22 @@ class FactoryArm3DEnv(gym.Env):
         max_qd = float(np.max(np.abs(self.data.qvel[:3])))
         if max_qd > 3.6:
             reward -= 0.10 * (max_qd - 3.6)
-        if violated:
-            reward -= 1.5 + 6.0 * abs(clr)
+        if obs_violated or floor_violated:
+            reward -= 1.5 + 6.0 * abs(min(0.0, clr))
         elif clr < 0.04:
             reward -= 0.12 * (0.04 - clr)
         if reached:
             reward += 1.5
 
         truncated = self.step_count >= self.max_steps
-        info = self._build_info(act * self.tau_max, step_energy, violated)
+        info = self._build_info(
+            act * self.tau_max,
+            step_energy,
+            violated,
+            min_clearance_m=clr,
+            obs_violated=obs_violated,
+            floor_violated=floor_violated,
+            joint_pos_violated=joint_pos_violated,
+            joint_vel_violated=joint_vel_violated,
+        )
         return self._get_obs(), float(reward), False, truncated, info

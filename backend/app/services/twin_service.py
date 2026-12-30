@@ -104,22 +104,38 @@ class TwinService:
         robust_cbf: bool = False,
     ) -> dict[str, Any]:
         use_cbf = controller.endswith("_cbf")
+        suffix = "_cbf" if use_cbf else "_raw"
         base_ctrl = controller.replace("_cbf", "").replace("_raw", "")
 
         fallback_used = False
+        fallback_to_pd = False
+        fallback_reason: str | None = None
         if base_ctrl == "sac_dr" and self.sac_dr_policy is None:
-            base_ctrl = "sac" if self.sac_policy is not None else "pd_ik"
-            fallback_used = base_ctrl == "pd_ik"
+            fallback_used = True
+            if self.sac_policy is not None:
+                base_ctrl = "sac"
+                fallback_reason = "sac_dr_factory_arm.zip 없음으로 일반 SAC 정책으로 대체 실행"
+            else:
+                base_ctrl = "pd_ik"
+                fallback_to_pd = True
+                fallback_reason = "sac_dr_factory_arm.zip 및 sac_factory_arm.zip 없음으로 PD 제어기로 대체 실행"
         elif base_ctrl == "sac" and self.sac_policy is None:
             base_ctrl = "pd_ik"
             fallback_used = True
+            fallback_to_pd = True
+            fallback_reason = "sac_factory_arm.zip 없음으로 PD 제어기로 대체 실행"
         elif base_ctrl == "ppo_inloop" and self.ppo_inloop_policy is None:
             base_ctrl = "pd_ik"
             fallback_used = True
+            fallback_to_pd = True
+            fallback_reason = "ppo_inloop_cbf_factory_arm.zip 없음으로 PD 제어기로 대체 실행"
         elif base_ctrl == "ppo" and self.ppo_policy is None:
             base_ctrl = "pd_ik"
             fallback_used = True
+            fallback_to_pd = True
+            fallback_reason = "ppo_factory_arm.zip 없음으로 PD 제어기로 대체 실행"
 
+        executed_controller = f"{base_ctrl}{suffix}"
         active_cbf = (self.cbf_filter_robust if robust_cbf else self.cbf_filter) if use_cbf else None
 
         with self._lock:
@@ -147,10 +163,14 @@ class TwinService:
 
             ever_violated = False
             violation_steps = 0
+            obs_violation_steps = 0
+            joint_pos_violation_steps = 0
+            joint_vel_violation_steps = 0
             min_clearance = float(info["min_clearance_m"])
             total_energy = 0.0
             interventions = 0
             ever_reached = False
+            settled_tail = 0
             latencies_ms: list[float] = []
 
             for step_idx in range(1, self.env.max_steps + 1):
@@ -183,11 +203,21 @@ class TwinService:
                 obs, _rew, _term, trunc, info = self.env.step_with_torque(tau_cmd)
                 min_clearance = min(min_clearance, float(info["min_clearance_m"]))
                 total_energy += float(info["step_energy_j"])
+                if info.get("obs_violated"):
+                    obs_violation_steps += 1
+                if info.get("joint_pos_violated"):
+                    joint_pos_violation_steps += 1
+                if info.get("joint_vel_violated"):
+                    joint_vel_violation_steps += 1
                 if info["violated"]:
                     ever_violated = True
                     violation_steps += 1
                 if info["reached"]:
                     ever_reached = True
+                if info["dist_to_target"] < 0.06 and not info["violated"]:
+                    settled_tail += 1
+                else:
+                    settled_tail = 0
 
                 frames.append(
                     {
@@ -208,7 +238,11 @@ class TwinService:
             final_dist = float(info["dist_to_target"])
             return {
                 "controller": controller,
-                "fallback_to_pd": fallback_used,
+                "requested_controller": controller,
+                "executed_controller": executed_controller,
+                "fallback_used": fallback_used,
+                "fallback_to_pd": fallback_to_pd,
+                "fallback_reason": fallback_reason,
                 "seed": seed,
                 "health_index": round(float(health_index), 3),
                 "mass_scale": round(float(mass_scale), 3),
@@ -223,9 +257,15 @@ class TwinService:
                 "obstacle_pos": [round(float(x), 4) for x in info["obstacle_pos"]],
                 "summary": {
                     "success": bool(final_dist < 0.06 or ever_reached),
+                    "settled_success": bool(settled_tail >= 10 and not ever_violated),
+                    "settled_steps": settled_tail,
                     "final_dist_m": round(final_dist, 4),
                     "ever_violated": ever_violated,
                     "violation_steps": violation_steps,
+                    "obs_violation_steps": obs_violation_steps,
+                    "floor_violation_steps": 0,
+                    "joint_pos_violation_steps": joint_pos_violation_steps,
+                    "joint_vel_violation_steps": joint_vel_violation_steps,
                     "min_clearance_m": round(min_clearance, 4),
                     "energy_j": round(total_energy, 3),
                     "steps": len(latencies_ms),
@@ -245,25 +285,37 @@ class TwinService:
         obstacle_enabled: bool = True,
         moving_obstacle: bool = True,
         mass_scale: float = 1.0,
+        damping_scale: float = 1.0,
         robust_cbf: bool = False,
     ) -> dict[str, Any]:
         use_cbf = controller.endswith("_cbf")
+        suffix = "_cbf" if use_cbf else "_raw"
         base_ctrl = controller.replace("_cbf", "").replace("_raw", "")
 
         fallback_used = False
+        fallback_to_pd = False
+        fallback_reason: str | None = None
         if base_ctrl == "sac3d_dr" and self.sac3d_dr_policy is None:
+            fallback_used = True
             if self.sac3d_policy is not None:
                 base_ctrl = "sac3d"
+                fallback_reason = "sac_arm3d_dr.zip 없음으로 일반 3D SAC 정책으로 대체 실행"
             else:
                 base_ctrl = "pd3d"
-                fallback_used = True
+                fallback_to_pd = True
+                fallback_reason = "sac_arm3d_dr.zip 및 sac_arm3d.zip 없음으로 3D PD 제어기로 대체 실행"
         elif base_ctrl == "sac3d" and self.sac3d_policy is None:
             base_ctrl = "pd3d"
             fallback_used = True
+            fallback_to_pd = True
+            fallback_reason = "sac_arm3d.zip 없음으로 3D PD 제어기로 대체 실행"
         elif base_ctrl == "ppo3d" and self.ppo3d_policy is None:
             base_ctrl = "pd3d"
             fallback_used = True
+            fallback_to_pd = True
+            fallback_reason = "ppo_arm3d.zip 없음으로 3D PD 제어기로 대체 실행"
 
+        executed_controller = f"{base_ctrl}{suffix}"
         active_cbf = (self.cbf3d_filter_robust if robust_cbf else self.cbf3d_filter) if use_cbf else None
 
         with self._lock:
@@ -274,6 +326,7 @@ class TwinService:
                     "obstacle_enabled": obstacle_enabled,
                     "moving_obstacle": moving_obstacle,
                     "mass_scale": mass_scale,
+                    "damping_scale": damping_scale,
                 },
             )
             frames: list[dict[str, Any]] = [
@@ -292,10 +345,15 @@ class TwinService:
             ]
             ever_violated = False
             violation_steps = 0
+            obs_violation_steps = 0
+            floor_violation_steps = 0
+            joint_pos_violation_steps = 0
+            joint_vel_violation_steps = 0
             min_clearance = float(info["min_clearance_m"])
             total_energy = 0.0
             interventions = 0
             ever_reached = False
+            settled_tail = 0
             latencies_ms: list[float] = []
 
             for step_idx in range(1, self.env3d.max_steps + 1):
@@ -325,11 +383,23 @@ class TwinService:
                 obs, _rew, _term, trunc, info = self.env3d.step_with_torque(tau_cmd)
                 min_clearance = min(min_clearance, float(info["min_clearance_m"]))
                 total_energy += float(info["step_energy_j"])
+                if info.get("obs_violated"):
+                    obs_violation_steps += 1
+                if info.get("floor_violated"):
+                    floor_violation_steps += 1
+                if info.get("joint_pos_violated"):
+                    joint_pos_violation_steps += 1
+                if info.get("joint_vel_violated"):
+                    joint_vel_violation_steps += 1
                 if info["violated"]:
                     ever_violated = True
                     violation_steps += 1
                 if info["reached"]:
                     ever_reached = True
+                if info["dist_to_target"] < 0.075 and not info["violated"]:
+                    settled_tail += 1
+                else:
+                    settled_tail = 0
 
                 frames.append(
                     {
@@ -352,10 +422,15 @@ class TwinService:
             final_dist = float(info["dist_to_target"])
             return {
                 "controller": controller,
-                "fallback_to_pd": fallback_used,
+                "requested_controller": controller,
+                "executed_controller": executed_controller,
+                "fallback_used": fallback_used,
+                "fallback_to_pd": fallback_to_pd,
+                "fallback_reason": fallback_reason,
                 "seed": seed,
                 "health_index": round(float(health_index), 3),
                 "mass_scale": round(float(mass_scale), 3),
+                "damping_scale": round(float(damping_scale), 3),
                 "robust_cbf": bool(robust_cbf),
                 "obstacle_enabled": obstacle_enabled,
                 "moving_obstacle": moving_obstacle,
@@ -367,9 +442,15 @@ class TwinService:
                 "target_pos": [round(float(x), 4) for x in info["target_pos"]],
                 "summary": {
                     "success": bool(final_dist < 0.075 or ever_reached),
+                    "settled_success": bool(settled_tail >= 10 and not ever_violated),
+                    "settled_steps": settled_tail,
                     "final_dist_m": round(final_dist, 4),
                     "ever_violated": ever_violated,
                     "violation_steps": violation_steps,
+                    "obs_violation_steps": obs_violation_steps,
+                    "floor_violation_steps": floor_violation_steps,
+                    "joint_pos_violation_steps": joint_pos_violation_steps,
+                    "joint_vel_violation_steps": joint_vel_violation_steps,
                     "min_clearance_m": round(min_clearance, 4),
                     "energy_j": round(total_energy, 3),
                     "steps": len(latencies_ms),
